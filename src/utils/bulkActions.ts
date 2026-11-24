@@ -1,5 +1,6 @@
 import { DateTime } from 'luxon';
 import Papa from 'papaparse';
+import { OrderActionValidator } from '@/utils/OrderActionValidator';
 import bulkActions from '@/config/bulkActions.json';
 
 export type BulkActionKey = keyof typeof bulkActions;
@@ -36,13 +37,70 @@ export function permittedBulkActions(page: string, permissions: BulkActionPermis
   });
 }
 
-export function buildBulkActionCsv(columns: readonly CsvColumn[], orderIds: readonly string[], values: BulkActionValues): string {
-  if (!orderIds.length) throw new Error('No orders selected');
-  const data = orderIds.map((orderId) => columns.map((column) => {
-    const value = column.name === 'orderId' ? orderId : values[column.name];
+interface BulkItem {
+  orderItemSeqId: string;
+  itemStatusId: string;
+  quantity: number | string;
+}
+
+interface BulkShipGroup {
+  shipGroupSeqId: string;
+  facilityId: string;
+  facilityTypeId?: string;
+  parentFacilityTypeId?: string;
+  items: BulkItem[];
+}
+
+export interface BulkOrderDetail {
+  orderId: string;
+  orderStatusId: string;
+  shipGroups?: BulkShipGroup[];
+}
+
+export function bulkActionTargets(action: BulkActionKey, order: BulkOrderDetail): BulkActionValues[] {
+  const { rowSource } = bulkActions[action];
+  const targets = new Map<string, BulkActionValues>();
+  for (const group of order.shipGroups ?? []) {
+    if (!group.shipGroupSeqId) throw new Error('Missing ship group ID');
+    if (rowSource === 'shipGroup' || rowSource === 'approvedShipGroup') {
+      if (rowSource === 'approvedShipGroup' && !group.items.some(item => item.itemStatusId === 'ITEM_APPROVED')) continue;
+      targets.set(group.shipGroupSeqId, { orderId: order.orderId, shipGroupSeqId: group.shipGroupSeqId });
+      continue;
+    }
+
+    const virtual = OrderActionValidator.isVirtualFacility({ ...group, facilityParentTypeId: group.parentFacilityTypeId });
+    if (rowSource === 'approvedVirtualItem' && (order.orderStatusId !== 'ORDER_APPROVED' || !virtual)) continue;
+    for (const item of group.items) {
+      if (!item.orderItemSeqId || !item.itemStatusId) throw new Error('Missing order item identity or status');
+      const identity = { orderId: order.orderId, orderItemSeqId: item.orderItemSeqId };
+      if (rowSource === 'approvedVirtualItem') {
+        if (item.itemStatusId === 'ITEM_APPROVED') {
+          targets.set(item.orderItemSeqId, { ...identity, quantity: item.quantity, expectedSourceFacilityId: group.facilityId });
+        }
+      } else if (rowSource === 'openItem') {
+        if (!OrderActionValidator.isItemTerminal({ statusId: item.itemStatusId })) {
+          targets.set(item.orderItemSeqId, { ...identity, expectedItemStatusId: item.itemStatusId });
+        }
+      } else {
+        throw new Error('Unknown row source: ' + rowSource);
+      }
+    }
+  }
+  return [...targets.values()];
+}
+
+export function buildBulkActionCsv(columns: readonly CsvColumn[], targets: readonly BulkActionValues[], values: BulkActionValues): string {
+  if (!targets.length) throw new Error('No eligible rows');
+  const data = targets.map(target => columns.map((column) => {
+    const value = column.name in target ? target[column.name] : values[column.name];
     if (value == null || (typeof value === 'string' && !value.trim())) {
       if (column.required) throw new Error('Missing required CSV field: ' + column.name);
       return '';
+    }
+    if (column.type === 'decimal') {
+      const decimal = String(value);
+      if (!/^\d+(?:\.\d+)?$/.test(decimal) || Number(decimal) <= 0) throw new Error('Invalid quantity');
+      return decimal;
     }
     if (typeof value !== 'string') throw new Error('Expected text for CSV field: ' + column.name);
     if (column.type === 'timestamp') {

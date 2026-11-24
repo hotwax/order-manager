@@ -1,7 +1,7 @@
 import { api, logger } from '@common';
 import { DateTime } from 'luxon';
 import bulkActions from '@/config/bulkActions.json';
-import { ACTIVE_STATUS_IDS, BULK_ACTION_CONFIG_IDS, toBulkActionRun, type BulkActionKey } from '@/utils/bulkActions';
+import { ACTIVE_STATUS_IDS, BULK_ACTION_CONFIG_IDS, bulkActionTargets, toBulkActionRun, type BulkActionValues, type BulkActionKey } from '@/utils/bulkActions';
 
 /** Configurations installed on this OMS. A missing config cannot accept an upload. */
 export async function fetchBulkActionConfigIds(): Promise<string[]> {
@@ -11,7 +11,29 @@ export async function fetchBulkActionConfigIds(): Promise<string[]> {
     params: { configId: BULK_ACTION_CONFIG_IDS.join(','), configId_op: 'in', pageSize: BULK_ACTION_CONFIG_IDS.length }
   });
   if (!Array.isArray(data)) throw new Error('Missing bulk action configuration list');
-  return data.map((row) => row.configId);
+  return Object.values(bulkActions)
+    .filter(action => data.some(row => row.configId === action.configId && row.importServiceName === action.importServiceName))
+    .map(action => action.configId);
+}
+
+/** Resolve the item and ship-group IDs from current OMS records before submitting one file. */
+export async function fetchBulkActionTargets(action: BulkActionKey, orderIds: string[], isCurrent: () => boolean) {
+  const targets: BulkActionValues[] = [];
+  let emptyOrders = 0;
+  const batchSize = 6;
+  for (let start = 0; start < orderIds.length; start += batchSize) {
+    if (!isCurrent()) return null;
+    const batch = await Promise.all(orderIds.slice(start, start + batchSize).map(async orderId => {
+      const { data } = await api({ url: `oms/orders/${encodeURIComponent(orderId)}`, method: 'GET' });
+      if (data?.orderDetail?.orderId !== orderId) throw new Error('Could not resolve the selected order');
+      return bulkActionTargets(action, data.orderDetail);
+    }));
+    for (const rows of batch) {
+      if (!rows.length) emptyOrders++;
+      targets.push(...rows);
+    }
+  }
+  return { targets, emptyOrders };
 }
 
 /**

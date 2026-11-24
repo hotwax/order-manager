@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { modalController, toastController } from '@ionic/vue';
-import { fetchBulkActionConfigIds, submitBulkActionMdmFile } from '@/composables/useBulkRequests';
+import { fetchBulkActionConfigIds, fetchBulkActionTargets, submitBulkActionMdmFile } from '@/composables/useBulkRequests';
 import { useOrderBulkActions } from '@/composables/useOrderBulkActions';
 
 const route = vi.hoisted(() => ({ path: '/orders' }));
@@ -10,6 +10,7 @@ vi.mock('vue-router', async (importOriginal) => ({
 vi.mock('@/store/user', () => ({ useUserStore: () => ({ hasPermission: () => true }) }));
 vi.mock('@/composables/useBulkRequests', () => ({
   fetchBulkActionConfigIds: vi.fn(),
+  fetchBulkActionTargets: vi.fn(),
   submitBulkActionMdmFile: vi.fn()
 }));
 vi.mock('@ionic/vue', async (importOriginal) => ({
@@ -23,6 +24,9 @@ describe('bulk actions on order selections', () => {
   beforeEach(() => {
     vi.resetAllMocks();
     route.path = '/orders';
+    vi.mocked(fetchBulkActionTargets).mockResolvedValue({ targets: [
+      { orderId: 'A', shipGroupSeqId: '01' }, { orderId: 'A', shipGroupSeqId: '02' }
+    ], emptyOrders: 1 });
     vi.mocked(modalController.create).mockResolvedValue({
       present: vi.fn(), onWillDismiss: async () => ({ data: { shipByDate: '2026-12-10' }, role: 'confirm' })
     } as any);
@@ -55,9 +59,10 @@ describe('bulk actions on order selections', () => {
     const submitted = vi.fn();
     const actions = useOrderBulkActions(() => ['A', 'B', 'A'], submitted);
     await actions.value.find((action) => action.id === 'shipDates')!.run();
+    expect(fetchBulkActionTargets).toHaveBeenCalledWith('shipDates', ['A', 'B'], expect.any(Function));
     expect(submitBulkActionMdmFile).toHaveBeenCalledOnce();
     expect(submitBulkActionMdmFile).toHaveBeenCalledWith(
-      'shipDates', '"orderId","shipByDate"\r\n"A","2026-12-10 00:00:00"\r\n"B","2026-12-10 00:00:00"'
+      'shipDates', '"orderId","shipGroupSeqId","shipByDate"\r\n"A","01","2026-12-10 00:00:00"\r\n"A","02","2026-12-10 00:00:00"'
     );
     expect(submitted).toHaveBeenCalledOnce();
   });

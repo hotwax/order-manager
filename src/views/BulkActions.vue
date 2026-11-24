@@ -212,17 +212,17 @@ function runSummary(run: BulkActionRun) {
   if (run.state === 'pending') {
     return run.totalRecordCount == null
       ? translate('Queued')
-      : translate('{count} order(s) queued', { count: run.totalRecordCount });
+      : translate('{count} row(s) queued', { count: run.totalRecordCount });
   }
   if (run.totalRecordCount == null || run.state !== 'completed' && run.state !== 'completedWithIssues') return translate(run.stateLabel);
   if (run.failedRecordCount > 0) {
-    return translate('{success} of {total} order(s) processed ({failed} failed)', {
+    return translate('{success} of {total} row(s) processed ({failed} failed)', {
       success: run.successRecordCount,
       total: run.totalRecordCount,
       failed: run.failedRecordCount
     });
   }
-  return translate('{success} of {total} order(s) processed', {
+  return translate('{success} of {total} row(s) processed', {
     success: run.successRecordCount,
     total: run.totalRecordCount
   });

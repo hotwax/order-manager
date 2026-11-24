@@ -6,17 +6,17 @@ Selecting orders in Find orders, Unfillable, Brokering, Open, In flight, or Pack
 
 Edit `src/config/bulkActions.json` to change the server config ID, enabled order-list routes, or CSV schema for an action. Each entry also supplies the button and activity labels. The app reads this file when built. Unfillable and Brokering share the order queue component. Each uses its own route to select actions.
 
-The `columns` array defines header order. Each column has an OMS service input `name`, a `type` (`string` or `timestamp`), and a `required` flag. The app supplies `orderId` from the selection and other values by name from the action dialog. Optional values produce empty cells. Missing required values or invalid timestamps stop the upload.
+The `columns` array defines header order. Each column has an OMS service input `name`, a `type` (`string`, `decimal`, or `timestamp`), and a `required` flag. The configured `rowSource` determines which order items or ship groups supply IDs and quantities. The action dialog supplies the remaining values. Optional values produce empty cells. Missing required values or invalid timestamps stop the upload.
 
 The operator needs the permission for the action (update orders, cancel orders, or create order tasks). The existing Broker selected, Add to picklist and Ship orders controls continue to use their queue-specific workflows. The app-wide Shopify synchronization flag hides Cancel open items.
 
 ## OMS configuration
 
-The app checks the connected instance when an operator opens an action. Where a configuration is missing, new actions show an explanation and disable Save. Find orders and the shared order queues retain their existing shipping-method and task workflows on those instances.
+The app checks the connected instance when an operator opens an action. Both the config ID and its import service name must match. Where a configuration is missing, new actions show an explanation and disable Save. Find orders and the shared order queues retain their existing shipping-method and task workflows on those instances.
 
-On a configured instance, confirming uploads a UTF-8 CSV with one row per distinct selected order. The app posts `configId` and `contentFile` to `admin/uploadDataManagerFile` and acknowledges the request when the OMS returns a log ID.
+On a configured instance, confirming uploads a UTF-8 CSV with one row per eligible item or ship group. The app posts `configId` and `contentFile` to `admin/uploadDataManagerFile` and acknowledges the request when the OMS returns a log ID.
 
-Selections are at order level. The OMS resolves the affected ship groups and items. Facility allocation expects approved items in virtual facilities. The date action edits the ship-by date on ship groups. The task picker uses the current app’s operator hold purposes.
+Operators select orders. Before uploading, the app reads current OMS order details and deduplicates the affected rows. Parking sends each group with approved items. Shipping methods, ship-by dates and tasks send one row per ship group. Facility release and cancellation send one row per eligible order item. Facility allocation expects approved items in virtual facilities. The date action edits the ship-by date on ship groups. The task picker uses the current app’s operator hold purposes.
 
 ## Activity
 
@@ -24,6 +24,6 @@ The Bulk actions page (`/bulk-actions`) shows Data Manager logs for the six conf
 
 ## Rollout
 
-The companion OMS branch carries matching configurations for fresh installs and upgrades. They use the sequential queue with one transaction per import record and retain the normal entity data feeds. The original backend proposal was closed. [Original OMS pull request](https://github.com/hotwax/oms/pull/962)
+The companion OMS branch carries matching configurations for fresh installs and upgrades. They use the sequential queue with one transaction per item or ship-group row and retain the normal entity data feeds. [OMS pull request](https://github.com/hotwax/oms/pull/1343)
 
 Before enabling an instance, exercise each enabled action in UAT with representative orders and the intended operator permissions. Verify the resulting order and ship-group changes, a mixed-success file and its download, and pending-request cancellation. Keep item cancellation gated until the OMS-to-Shopify cancellation flow is verified.

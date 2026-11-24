@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from '@common';
 import bulkActions from '@/config/bulkActions.json';
-import { buildBulkActionCsv, BULK_ACTION_CONFIG_IDS, hasActiveRun, toBulkActionRun, permittedBulkActions } from '@/utils/bulkActions';
-import { fetchBulkActionConfigIds, cancelBulkActionRun, fetchBulkActionRuns, submitBulkActionMdmFile } from '@/composables/useBulkRequests';
+import { buildBulkActionCsv, bulkActionTargets, BULK_ACTION_CONFIG_IDS, hasActiveRun, toBulkActionRun, permittedBulkActions } from '@/utils/bulkActions';
+import { fetchBulkActionConfigIds, fetchBulkActionTargets, cancelBulkActionRun, fetchBulkActionRuns, submitBulkActionMdmFile } from '@/composables/useBulkRequests';
 
 vi.mock('@common/core/remoteApi', () => {
   const fn = vi.fn();
@@ -24,7 +24,7 @@ describe('bulk action MDM producer', () => {
   });
 
   it('posts the CSV with its configured server id and the OMS multipart fields', async () => {
-    const csv = buildBulkActionCsv(bulkActions.park.columns, ['001', '002'], { facilityId: 'PARKING' });
+    const csv = buildBulkActionCsv(bulkActions.park.columns, [{ orderId: '001', shipGroupSeqId: '01' }, { orderId: '002', shipGroupSeqId: '02' }], { facilityId: 'PARKING' });
     await submitBulkActionMdmFile('park', csv);
     expect(apiMock).toHaveBeenCalledTimes(1);
     const request = apiMock.mock.calls[0][0];
@@ -41,7 +41,7 @@ describe('bulk action MDM producer', () => {
       reader.onerror = reject;
       reader.readAsText(file);
     });
-    expect(content).toBe('"orderId","facilityId"\r\n"001","PARKING"\r\n"002","PARKING"');
+    expect(content).toBe('"orderId","shipGroupSeqId","facilityId"\r\n"001","01","PARKING"\r\n"002","02","PARKING"');
   });
 });
 
@@ -52,30 +52,62 @@ describe('bulk action CSV schema', () => {
     expect(action.columns).toContainEqual({ name: 'orderId', type: 'string', required: true });
     for (const column of action.columns) {
       expect(column.name.trim()).toBeTruthy();
-      expect(['string', 'timestamp']).toContain(column.type);
+      expect(['string', 'decimal', 'timestamp']).toContain(column.type);
       expect(typeof column.required).toBe('boolean');
     }
   });
 
   it('uses schema order, ignores extra dialog fields and keeps the selected order id', () => {
-    const [order, date] = bulkActions.shipDates.columns;
-    expect(buildBulkActionCsv([date, order], ['00001'], {
+    const [order, , date] = bulkActions.shipDates.columns;
+    expect(buildBulkActionCsv([date, order], [{ orderId: '00001' }], {
       shipByDate: '2026-12-10', orderId: 'different', unrelated: 'ignore me'
     })).toBe('"shipByDate","orderId"\r\n"2026-12-10 00:00:00","00001"');
   });
 
   it('preserves commas, quotes, backslashes, whitespace, newlines and leading comment markers for the OMS reader', () => {
-    expect(buildBulkActionCsv(bulkActions.cancelItems.columns, ['#001'], {
+    expect(buildBulkActionCsv(bulkActions.cancelItems.columns, [{ orderId: '#001', orderItemSeqId: '02', expectedItemStatusId: 'ITEM_APPROVED' }], {
       reason: 'NO_VARIANCE_LOG', comment: '  Café, "A"\\north\nline 2  '
-    })).toBe('"orderId","reason","comment"\r\n"#001","NO_VARIANCE_LOG","  Café, ""A""\\\\north\nline 2  "');
+    })).toBe('"orderId","orderItemSeqId","expectedItemStatusId","reason","comment"\r\n"#001","02","ITEM_APPROVED","NO_VARIANCE_LOG","  Café, ""A""\\\\north\nline 2  "');
   });
 
   it('leaves optional cells empty and rejects missing or invalid required values before upload', () => {
-    expect(buildBulkActionCsv(bulkActions.facility.columns, ['1'], { facilityId: 'WH1' })).toContain('"1","WH1","",""');
-    expect(() => buildBulkActionCsv(bulkActions.park.columns, [], {})).toThrow('No orders');
-    expect(() => buildBulkActionCsv(bulkActions.park.columns, ['1'], {})).toThrow('facilityId');
-    expect(() => buildBulkActionCsv(bulkActions.park.columns, [' '], { facilityId: 'WH' })).toThrow('orderId');
-    expect(() => buildBulkActionCsv(bulkActions.shipDates.columns, ['1'], { shipByDate: '2026-02-30' })).toThrow('shipByDate');
+    const item = { orderId: '1', orderItemSeqId: '01', expectedItemStatusId: 'ITEM_APPROVED' };
+    expect(buildBulkActionCsv(bulkActions.cancelItems.columns, [item], { reason: 'TEST' })).toContain('"TEST",""');
+    expect(() => buildBulkActionCsv(bulkActions.park.columns, [], {})).toThrow('No eligible rows');
+    expect(() => buildBulkActionCsv(bulkActions.park.columns, [{ orderId: '1', shipGroupSeqId: '01' }], {})).toThrow('facilityId');
+    expect(() => buildBulkActionCsv(bulkActions.park.columns, [{ orderId: ' ', shipGroupSeqId: '01' }], { facilityId: 'WH' })).toThrow('orderId');
+    expect(() => buildBulkActionCsv(bulkActions.shipDates.columns, [{ orderId: '1', shipGroupSeqId: '01' }], { shipByDate: '2026-02-30' })).toThrow('shipByDate');
+  });
+});
+
+describe('CSV row selection', () => {
+  const item = (id: string, status: string) => ({ orderItemSeqId: id, itemStatusId: status, quantity: 3 });
+  const stock = item('01', 'ITEM_APPROVED');
+  const order = { orderId: '01', orderStatusId: 'ORDER_APPROVED', shipGroups: [
+    { shipGroupSeqId: '01', facilityId: 'PARK', parentFacilityTypeId: 'VIRTUAL_FACILITY', items: [stock, stock, item('02', 'ITEM_CANCELLED')] },
+    { shipGroupSeqId: '02', facilityId: 'STORE', items: [item('03', 'ITEM_COMPLETED')] }
+  ] };
+  it('fetches selected orders by ID and counts only orders without applicable rows as skipped', async () => {
+    apiMock.mockReset();
+    apiMock.mockResolvedValueOnce({ data: { orderDetail: order } });
+    apiMock.mockResolvedValueOnce({ data: { orderDetail: { orderId: '02', shipGroups: [] } } });
+    const result = await fetchBulkActionTargets('shipDates', ['01', '02'], () => true);
+    expect(apiMock.mock.calls.map(([request]) => request.url)).toEqual(['oms/orders/01', 'oms/orders/02']);
+    expect(result).toEqual({ targets: [{ orderId: '01', shipGroupSeqId: '01' }, { orderId: '01', shipGroupSeqId: '02' }], emptyOrders: 1 });
+    apiMock.mockResolvedValueOnce({ data: {} });
+    await expect(fetchBulkActionTargets('shipDates', ['01'], () => true)).rejects.toThrow('resolve');
+  });
+
+  it('releases approved virtual lines once with their full quantity and original facility', () => {
+    expect(bulkActionTargets('facility', order)).toEqual([{ orderId: '01', orderItemSeqId: '01', quantity: 3, expectedSourceFacilityId: 'PARK' }]);
+    expect(bulkActionTargets('facility', { ...order, orderStatusId: 'ORDER_CANCELLED' })).toEqual([]);
+  });
+  it('excludes terminal items from cancellation and keeps separate groups for dates and tasks', () => {
+    expect(bulkActionTargets('cancelItems', order)).toEqual([{ orderId: '01', orderItemSeqId: '01', expectedItemStatusId: 'ITEM_APPROVED' }]);
+    expect(bulkActionTargets('park', order)).toEqual([{ orderId: '01', shipGroupSeqId: '01' }]);
+    for (const action of ['shipDates', 'shipMethod', 'createTasks'] as const) {
+      expect(bulkActionTargets(action, order)).toEqual([{ orderId: '01', shipGroupSeqId: '01' }, { orderId: '01', shipGroupSeqId: '02' }]);
+    }
   });
 });
 
@@ -178,7 +210,7 @@ describe('bulk action run queries', () => {
   });
 
   it('reads installed configs before offering a background upload', async () => {
-    apiMock.mockResolvedValueOnce({ data: [{ configId: 'UPDATE_ORDER_PARKING' }] });
+    apiMock.mockResolvedValueOnce({ data: [bulkActions.park, { configId: bulkActions.shipDates.configId, importServiceName: 'stale.service' }] });
     expect(await fetchBulkActionConfigIds()).toEqual(['UPDATE_ORDER_PARKING']);
     expect(apiMock.mock.calls[0][0].params.configId_op).toBe('in');
   });

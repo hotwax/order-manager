@@ -6,7 +6,7 @@ import { commonUtil, logger, translate } from '@common';
 import Actions from '@/authorization/actions';
 import { useUserStore } from '@/store/user';
 import { HIDE_SHOPIFY_UNSYNCED_ACTIONS } from '@/config/featureFlags';
-import { fetchBulkActionConfigIds, submitBulkActionMdmFile } from '@/composables/useBulkRequests';
+import { fetchBulkActionConfigIds, fetchBulkActionTargets, submitBulkActionMdmFile } from '@/composables/useBulkRequests';
 import AddOrderTaskModal from '@/components/tasks/AddOrderTaskModal.vue';
 import CancelOpenItemsModal from '@/components/orders/CancelOpenItemsModal.vue';
 import EditShipDatesModal from '@/components/orders/EditShipDatesModal.vue';
@@ -44,6 +44,7 @@ export function useOrderBulkActions(
     if (!ids.length || busy.value || !permitted.value.includes(action)) return;
     const instance = commonUtil.getOmsURL();
     const page = route.path;
+    const isCurrent = () => page === route.path && instance === commonUtil.getOmsURL() && permitted.value.includes(action);
     busy.value = true;
     try {
       let unavailable = '';
@@ -53,18 +54,33 @@ export function useOrderBulkActions(
       } catch {
         unavailable = translate('Bulk action availability could not be verified on this OMS.');
       }
-      if (route.path !== page || instance !== commonUtil.getOmsURL() || !permitted.value.includes(action)) return;
+      if (!isCurrent()) return;
       const existing = options.existing?.[action];
       if (unavailable && existing) {
         await existing();
         return;
       }
       const values = await collectValues(action, ids.length, unavailable);
-      if (!values || unavailable || route.path !== page || instance !== commonUtil.getOmsURL() || !permitted.value.includes(action)) return;
+      if (!values || unavailable || !isCurrent()) return;
+
+      let resolved;
+      try {
+        resolved = await fetchBulkActionTargets(action, ids, isCurrent);
+      } catch (error) {
+        logger.error('Could not load selected order rows', error);
+        if (isCurrent()) await showToast(translate('Could not load the selected orders. No file was submitted.'));
+        return;
+      }
+      if (!resolved || !isCurrent()) return;
+      const { targets, emptyOrders } = resolved;
+      if (!targets.length) {
+        await showToast(translate('No eligible rows for the selected orders.'));
+        return;
+      }
 
       let csv: string;
       try {
-        csv = buildBulkActionCsv(bulkActions[action].columns, ids, values);
+        csv = buildBulkActionCsv(bulkActions[action].columns, targets, values);
       } catch (error) {
         logger.error('Invalid bulk action CSV', error);
         await showToast(translate('Could not create the CSV. Check the required fields.'));
@@ -73,7 +89,9 @@ export function useOrderBulkActions(
       await submitBulkActionMdmFile(action, csv);
       onSubmitted();
       const toast = await toastController.create({
-        message: translate('Bulk request submitted for {count} order(s). View progress in Bulk actions.', { count: ids.length }),
+        message: emptyOrders
+          ? translate('Submitted {count} row(s). {skipped} order(s) had no eligible rows.', { count: targets.length, skipped: emptyOrders })
+          : translate('Submitted {count} row(s). View progress in Bulk actions.', { count: targets.length }),
         duration: 5000,
         buttons: [{ text: translate('View'), handler: () => { router.push('/bulk-actions'); } }]
       });
