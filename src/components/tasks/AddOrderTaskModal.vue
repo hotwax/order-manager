@@ -11,6 +11,7 @@
   </ion-header>
 
   <ion-content>
+    <p v-if="props.unavailable" role="status" class="ion-padding-horizontal">{{ props.unavailable }}</p>
     <ion-list>
       <ion-item v-if="props.shipGroups && props.shipGroups.length > 1">
         <ion-select
@@ -78,7 +79,7 @@
     </ion-list>
 
     <ion-fab vertical="bottom" horizontal="end" slot="fixed">
-      <ion-fab-button :disabled="!isValid" :aria-label="translate('Save')" @click="confirm()">
+      <ion-fab-button :disabled="!!props.unavailable || !isValid" :aria-label="translate('Save')" @click="confirm()">
         <ion-icon :icon="saveOutline" />
       </ion-fab-button>
     </ion-fab>
@@ -115,6 +116,7 @@ import { getTaskPurposeIcon } from '@/utils/taskPurposeIcons';
 const seed = useSeedData();
 
 const props = defineProps<{
+  unavailable?: string;
   // Optional modal title (already localized by the caller); defaults to "Add task".
   title?: string;
   // When provided, the user can scope the task to one or more ship groups of an

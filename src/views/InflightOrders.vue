@@ -116,6 +116,7 @@ import { WORKFLOW_ORDER_SORT_OPTIONS } from '@/types/customerService';
 import EmptyState from '@/components/common/EmptyState.vue';
 import ErrorState from '@/components/common/ErrorState.vue';
 import WorkflowOrderFilterCard from '@/components/orders/WorkflowOrderFilterCard.vue';
+import { useOrderBulkActions } from '@/composables/useOrderBulkActions';
 import BulkSelectionFooter from '@/components/common/BulkSelectionFooter.vue';
 import { buildSelectedWorkflowOrdersCsv } from '@/utils/findExport';
 import OrderRow from '@/components/orders/OrderRow.vue';
@@ -156,13 +157,17 @@ const facilityFilterOptions = computed(() => facilityOptions.value.map((facility
 
 const orders = computed(() => store.filteredOrders(bucket));
 const selectedIds = computed(() => new Set(store.selection[bucket]));
-const actions = computed(() => BULK_ACTIONS[bucket].map((action) => ({
-  id: action.id,
-  label: translate(action.label),
-  destructive: action.destructive,
-  fill: action.destructive ? undefined : 'solid' as const,
-  run: () => runAction(action)
-})));
+const orderBulkActions = useOrderBulkActions(() => store.selection[bucket], exitSelectMode);
+const actions = computed(() => [
+  ...BULK_ACTIONS[bucket].map((action) => ({
+    id: action.id,
+    label: translate(action.label),
+    destructive: action.destructive,
+    fill: action.destructive ? undefined : 'solid' as const,
+    run: () => runAction(action)
+  })),
+  ...orderBulkActions.value
+]);
 const selectMode = ref(false);
 const currentPageOrderIds = computed(() => orders.value.map((order) => order.orderId));
 const allCurrentPageSelected = computed(() => {

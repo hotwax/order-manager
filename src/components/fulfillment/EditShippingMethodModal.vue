@@ -11,6 +11,7 @@
   </ion-header>
 
   <ion-content>
+    <p v-if="props.unavailable" role="status" class="ion-padding-horizontal">{{ props.unavailable }}</p>
     <ion-list>
       <ion-item>
         <ion-select
@@ -46,7 +47,7 @@
     </ion-list>
 
     <ion-fab vertical="bottom" horizontal="end" slot="fixed">
-      <ion-fab-button :disabled="!selectedCarrierId || !selectedMethodId" :aria-label="translate('Save')" @click="confirm()">
+      <ion-fab-button :disabled="!!props.unavailable || !selectedCarrierId || !selectedMethodId" :aria-label="translate('Save')" @click="confirm()">
         <ion-icon :icon="saveOutline" />
       </ion-fab-button>
     </ion-fab>
@@ -77,6 +78,7 @@ import { useOrder } from '@/composables/useOrder';
 import { useOrderDetailStore } from '@/store/orderDetail';
 import { useSeedData } from '@common/db';
 
+const props = defineProps<{ unavailable?: string }>();
 const seed = useSeedData();
 
 const orderDetailStore = useOrderDetailStore();
