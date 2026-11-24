@@ -2,29 +2,19 @@
 
 Selecting orders in Find orders, Unfillable, Brokering, Open, In flight, or Packed opens the selection footer. Select all includes the orders loaded on that page. The footer includes CSV export. Narrow layouts put the actions in the More actions sheet.
 
-## Actions by page
+## Action configuration
 
-| Pages | Background actions |
-| --- | --- |
-| Find orders, Unfillable, Brokering, Open, In flight | Park orders, Change facility, Edit shipping method, Edit ship dates, Add task |
-| Packed | Edit shipping method, Edit ship dates, Add task |
+Edit `src/config/bulkActions.json` to change the server config ID, enabled order-list routes, or CSV schema for an action. Each entry also supplies the button and activity labels. The app reads this file when built. Unfillable and Brokering share the order queue component. Each uses its own route to select actions.
 
-The operator needs the corresponding order-update or task-create permission. The existing Broker selected, Add to picklist and Ship orders controls continue to use their queue-specific workflows. The app-wide Shopify synchronization flag hides Cancel open items.
+The `columns` array defines header order. Each column has an OMS service input `name`, a `type` (`string` or `timestamp`), and a `required` flag. The app supplies `orderId` from the selection and other values by name from the action dialog. Optional values produce empty cells. Missing required values or invalid timestamps stop the upload.
+
+The operator needs the permission for the action (update orders, cancel orders, or create order tasks). The existing Broker selected, Add to picklist and Ship orders controls continue to use their queue-specific workflows. The app-wide Shopify synchronization flag hides Cancel open items.
 
 ## OMS configuration
 
 The app checks the connected instance when an operator opens an action. Where a configuration is missing, new actions show an explanation and disable Save. Find orders and the shared order queues retain their existing shipping-method and task workflows on those instances.
 
-On a configured instance, confirming submits a JSON array with one record per distinct selected order. The app posts `configId` and `contentFile` to `admin/uploadDataManagerFile` and acknowledges the request when the OMS returns a log ID.
-
-| Action | Data Manager configuration | Fields in addition to `orderId` |
-| --- | --- | --- |
-| Park orders | `UPDATE_ORDER_PARKING` | `facilityId` of the target virtual facility |
-| Change facility | `UPDATE_ORDER_FACILITY` | `facilityId` of the target physical facility |
-| Edit shipping method | `UPDATE_ORDER_SHIP_METHOD` | `carrierPartyId` and `shipmentMethodTypeId` |
-| Edit ship dates | `UPDATE_ORDER_SHIP_DATES` | `shipByDate` as `yyyy-MM-dd HH:mm:ss` |
-| Add task | `CREATE_ORDER_TASKS` | `workEffortTypeId`, `workEffortPurposeTypeId`, `workEffortName` and `description` |
-| Cancel open items (gated) | `CANCEL_ORDER_ITEMS` | `reason` and an optional `comment` |
+On a configured instance, confirming uploads a UTF-8 CSV with one row per distinct selected order. The app posts `configId` and `contentFile` to `admin/uploadDataManagerFile` and acknowledges the request when the OMS returns a log ID.
 
 Selections are at order level. The OMS resolves the affected ship groups and items. Facility allocation expects approved items in virtual facilities. The date action edits the ship-by date on ship groups. The task picker uses the current app’s operator hold purposes.
 

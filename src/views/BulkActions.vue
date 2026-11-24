@@ -243,7 +243,7 @@ async function downloadErrorFile(run: BulkActionRun) {
       await showToast(translate('No error file is stored for this request.'));
       return;
     }
-    saveTextFile(content, `${run.configId}_errors_${run.logId}.json`);
+    saveTextFile(content, `${run.configId}_errors_${run.logId}.${run.errorFileFormat}`, run.errorFileFormat);
   } catch (err) {
     logger.error('Failed to download bulk action error file', err);
     await showToast(translate('Failed to download the error file. Please try again.'));
@@ -252,8 +252,9 @@ async function downloadErrorFile(run: BulkActionRun) {
   }
 }
 
-function saveTextFile(content: string, fileName: string) {
-  const url = URL.createObjectURL(new Blob([content], { type: 'application/json' }));
+function saveTextFile(content: string, fileName: string, format: BulkActionRun['errorFileFormat']) {
+  const type = format === 'csv' ? 'text/csv;charset=utf-8' : 'application/json';
+  const url = URL.createObjectURL(new Blob([content], { type }));
   const link = document.createElement('a');
   link.href = url;
   link.download = fileName;

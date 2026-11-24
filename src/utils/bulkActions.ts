@@ -1,30 +1,14 @@
 import { DateTime } from 'luxon';
+import Papa from 'papaparse';
+import bulkActions from '@/config/bulkActions.json';
 
-/**
- * Bulk actions are executed through the Maarg Data Manager (MDM) rather than by looping REST
- * calls in the browser.
- *
- * The app serialises one JSON record per selected order, uploads the array as a single file, and
- * the backend runner imports it record by record, each in its own transaction. That gives three
- * things a client-side loop cannot: the operator may close the app the moment the upload returns,
- * one bad order never aborts the others, and every run leaves a DataManagerLog with an error file
- * of exactly the records that failed, ready to be fixed and re-uploaded to the same config.
- */
+export type BulkActionKey = keyof typeof bulkActions;
+export type BulkActionValues = Record<string, unknown>;
+type CsvColumn = { name: string; type: string; required: boolean };
 
-/** DataManagerConfig ids. These are data rows in the OMS component; keep them in sync with
- *  `upgrade/UpcomingRelease/UpgradeData.xml` and `data/SeedData.xml` in hotwax/oms. */
-export const BULK_ACTION_CONFIGS = {
-  park: 'UPDATE_ORDER_PARKING',
-  facility: 'UPDATE_ORDER_FACILITY',
-  shipMethod: 'UPDATE_ORDER_SHIP_METHOD',
-  shipDates: 'UPDATE_ORDER_SHIP_DATES',
-  cancelItems: 'CANCEL_ORDER_ITEMS',
-  createTasks: 'CREATE_ORDER_TASKS'
-} as const;
-
-export type BulkActionKey = keyof typeof BULK_ACTION_CONFIGS;
-
-export type BulkActionRecord = Record<string, unknown>;
+const actionKeys = Object.keys(bulkActions) as BulkActionKey[];
+export const BULK_ACTION_CONFIG_IDS = Object.values(bulkActions).map((action) => action.configId);
+const activityLabels = new Map(Object.values(bulkActions).map((action) => [action.configId, action.activityLabel]));
 
 /** Which permission each action is gated on, so every page grants them the same way. */
 const ACTION_PERMISSION: Record<BulkActionKey, 'update' | 'cancel' | 'createTask'> = {
@@ -42,106 +26,37 @@ export type BulkActionPermissions = {
   canCreateTask: boolean;
 };
 
-/** Narrows a page's candidate actions to the ones the signed-in user may actually run. */
-export function permittedBulkActions(
-  candidates: BulkActionKey[],
-  permissions: BulkActionPermissions
-): BulkActionKey[] {
-  return candidates.filter((action) => {
+export function permittedBulkActions(page: string, permissions: BulkActionPermissions): BulkActionKey[] {
+  const path = page.replace(/\/+$/, '');
+  return actionKeys.filter((action) => {
+    if (!bulkActions[action].pages.includes(path)) return false;
     if (ACTION_PERMISSION[action] === 'cancel') return permissions.canCancel;
     if (ACTION_PERMISSION[action] === 'createTask') return permissions.canCreateTask;
     return permissions.canUpdate;
   });
 }
 
-/** Moqui parses timestamps in this format; an ISO string with `T`/`Z` is not reliably converted. */
-export function toMoquiTimestamp(value: string): string {
-  const parsed = value.length <= 10
-    ? DateTime.fromFormat(value, 'yyyy-MM-dd')
-    : DateTime.fromISO(value);
-
-  return parsed.isValid ? parsed.toFormat('yyyy-MM-dd HH:mm:ss') : value;
-}
-
-/* ---------------------------------------------------------------------------------------------
- * Record builders — one object per selected order, matching each consumer service's in-parameters.
- * Ship group is intentionally left out: the bulk selection is order-level, and the consumer
- * services resolve the order's own ship groups and open items.
- * ------------------------------------------------------------------------------------------- */
-
-export function parkOrderRecords(orderIds: string[], facilityId: string): BulkActionRecord[] {
-  return orderIds.map((orderId) => ({ orderId, facilityId }));
-}
-
-export function updateFacilityRecords(
-  orderIds: string[],
-  facilityId: string,
-  options: { changeReasonEnumId?: string; comments?: string } = {}
-): BulkActionRecord[] {
-  return orderIds.map((orderId) => ({
-    orderId,
-    facilityId,
-    ...(options.changeReasonEnumId ? { changeReasonEnumId: options.changeReasonEnumId } : {}),
-    ...(options.comments ? { comments: options.comments } : {})
+export function buildBulkActionCsv(columns: readonly CsvColumn[], orderIds: readonly string[], values: BulkActionValues): string {
+  if (!orderIds.length) throw new Error('No orders selected');
+  const data = orderIds.map((orderId) => columns.map((column) => {
+    const value = column.name === 'orderId' ? orderId : values[column.name];
+    if (value == null || (typeof value === 'string' && !value.trim())) {
+      if (column.required) throw new Error('Missing required CSV field: ' + column.name);
+      return '';
+    }
+    if (typeof value !== 'string') throw new Error('Expected text for CSV field: ' + column.name);
+    if (column.type === 'timestamp') {
+      const date = DateTime.fromISO(value);
+      if (!date.isValid) throw new Error('Invalid timestamp for CSV field: ' + column.name);
+      return date.toFormat('yyyy-MM-dd HH:mm:ss');
+    }
+    if (column.type !== 'string') throw new Error('Unknown CSV field type: ' + column.type);
+    // The OMS CSV reader treats backslash as an escape character even inside quoted cells.
+    return value.replaceAll('\\', '\\\\');
   }));
+  // Quote every cell so the OMS preserves surrounding whitespace and leading comment markers.
+  return Papa.unparse({ fields: columns.map(({ name }) => name), data }, { quotes: true, newline: '\r\n' });
 }
-
-export function updateShipMethodRecords(
-  orderIds: string[],
-  carrierPartyId: string,
-  shipmentMethodTypeId: string
-): BulkActionRecord[] {
-  return orderIds.map((orderId) => ({ orderId, carrierPartyId, shipmentMethodTypeId }));
-}
-
-export function updateShipDatesRecords(orderIds: string[], shipByDate: string): BulkActionRecord[] {
-  const timestamp = toMoquiTimestamp(shipByDate);
-  return orderIds.map((orderId) => ({ orderId, shipByDate: timestamp }));
-}
-
-export function cancelOpenItemsRecords(
-  orderIds: string[],
-  reason: string,
-  comment?: string
-): BulkActionRecord[] {
-  return orderIds.map((orderId) => ({
-    orderId,
-    reason,
-    ...(comment ? { comment } : {})
-  }));
-}
-
-export function createOrderTaskRecords(
-  orderIds: string[],
-  task: {
-    workEffortTypeId: string;
-    workEffortPurposeTypeId: string;
-    workEffortName: string;
-    description: string;
-  }
-): BulkActionRecord[] {
-  return orderIds.map((orderId) => ({ orderId, ...task }));
-}
-
-/* ---------------------------------------------------------------------------------------------
- * Run history — the read side backing the Bulk actions activity page.
- *
- * MDM already records every upload as a DataManagerLog, so the page reads those logs rather than
- * keeping its own state. Only the six order bulk-action configs are shown; the same endpoint also
- * carries unrelated data-setup and connector imports, which belong in Job Manager.
- * ------------------------------------------------------------------------------------------- */
-
-/** Operator-facing name for each config, so the page never shows a raw config id. */
-export const BULK_ACTION_DISPLAY_NAMES: Record<string, string> = {
-  UPDATE_ORDER_PARKING: 'Park orders',
-  UPDATE_ORDER_FACILITY: 'Re-route fulfillment facility',
-  UPDATE_ORDER_SHIP_METHOD: 'Update carrier & shipping method',
-  UPDATE_ORDER_SHIP_DATES: 'Update ship dates',
-  CANCEL_ORDER_ITEMS: 'Cancel open items',
-  CREATE_ORDER_TASKS: 'Create order tasks'
-};
-
-export const BULK_ACTION_CONFIG_IDS = Object.values(BULK_ACTION_CONFIGS);
 
 export type BulkActionRunState = 'pending' | 'processing' | 'completed' | 'completedWithIssues' | 'failed' | 'cancelled' | 'unknown';
 
@@ -159,6 +74,7 @@ export type BulkActionRun = {
   failedRecordCount: number;
   successRecordCount: number | null;
   errorLogContentId: string | null;
+  errorFileFormat: 'csv' | 'json';
   canCancel: boolean;
 };
 
@@ -197,7 +113,7 @@ export function toBulkActionRun(log: any): BulkActionRun {
   return {
     logId: String(log.logId || ''),
     configId: String(log.configId || ''),
-    actionName: BULK_ACTION_DISPLAY_NAMES[log.configId] || log.description || log.configId || '',
+    actionName: activityLabels.get(log.configId) || log.description || log.configId || '',
     statusId,
     state,
     stateLabel: STATE_PRESENTATION[state].label,
@@ -209,6 +125,8 @@ export function toBulkActionRun(log: any): BulkActionRun {
     successRecordCount: totalRecordCount == null ? null : totalRecordCount - failedRecordCount,
     // Only a finished run has an error file worth offering.
     errorLogContentId: log.errorLogContentId ? String(log.errorLogContentId) : null,
+    // Older uploads produced JSON error reports. Use the log's file metadata for both formats.
+    errorFileFormat: /\.csv$/i.test(log.errorFileName || log.fileName || '') ? 'csv' : 'json',
     // MDM can only cancel a run the scheduled loader has not picked up yet.
     canCancel: statusId === 'DmlsPending'
   };

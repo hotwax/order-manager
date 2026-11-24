@@ -3,6 +3,10 @@ import { modalController, toastController } from '@ionic/vue';
 import { fetchBulkActionConfigIds, submitBulkActionMdmFile } from '@/composables/useBulkRequests';
 import { useOrderBulkActions } from '@/composables/useOrderBulkActions';
 
+const route = vi.hoisted(() => ({ path: '/orders' }));
+vi.mock('vue-router', async (importOriginal) => ({
+  ...await importOriginal<typeof import('vue-router')>(), useRoute: () => route
+}));
 vi.mock('@/store/user', () => ({ useUserStore: () => ({ hasPermission: () => true }) }));
 vi.mock('@/composables/useBulkRequests', () => ({
   fetchBulkActionConfigIds: vi.fn(),
@@ -18,6 +22,7 @@ vi.mock('@ionic/vue', async (importOriginal) => ({
 describe('bulk actions on order selections', () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    route.path = '/orders';
     vi.mocked(modalController.create).mockResolvedValue({
       present: vi.fn(), onWillDismiss: async () => ({ data: { shipByDate: '2026-12-10' }, role: 'confirm' })
     } as any);
@@ -51,17 +56,31 @@ describe('bulk actions on order selections', () => {
     const actions = useOrderBulkActions(() => ['A', 'B', 'A'], submitted);
     await actions.value.find((action) => action.id === 'shipDates')!.run();
     expect(submitBulkActionMdmFile).toHaveBeenCalledOnce();
-    expect(submitBulkActionMdmFile).toHaveBeenCalledWith('UPDATE_ORDER_SHIP_DATES', [
-      { orderId: 'A', shipByDate: '2026-12-10 00:00:00' },
-      { orderId: 'B', shipByDate: '2026-12-10 00:00:00' }
-    ], 'shipDates');
+    expect(submitBulkActionMdmFile).toHaveBeenCalledWith(
+      'shipDates', '"orderId","shipByDate"\r\n"A","2026-12-10 00:00:00"\r\n"B","2026-12-10 00:00:00"'
+    );
     expect(submitted).toHaveBeenCalledOnce();
+  });
+
+  it('does not submit the selection after the operator leaves its page', async () => {
+    vi.mocked(fetchBulkActionConfigIds).mockResolvedValue(['UPDATE_ORDER_SHIP_DATES']);
+    vi.mocked(modalController.create).mockResolvedValue({
+      present: vi.fn(),
+      onWillDismiss: async () => {
+        route.path = '/packed';
+        return { data: { shipByDate: '2026-12-10' }, role: 'confirm' };
+      }
+    } as any);
+    const actions = useOrderBulkActions(() => ['A'], vi.fn());
+    await actions.value.find((action) => action.id === 'shipDates')!.run();
+    expect(submitBulkActionMdmFile).not.toHaveBeenCalled();
   });
 
   it('keeps the current cancellation flag and packed-order restrictions', () => {
     const all = useOrderBulkActions(() => ['A'], vi.fn());
-    const packed = useOrderBulkActions(() => ['A'], vi.fn(), { packed: true });
     expect(all.value.map(({ id }) => id)).not.toContain('cancelItems');
+    route.path = '/packed';
+    const packed = useOrderBulkActions(() => ['A'], vi.fn());
     expect(packed.value.map(({ id }) => id)).toEqual(['shipMethod', 'shipDates', 'createTasks']);
   });
 });

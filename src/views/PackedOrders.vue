@@ -159,7 +159,7 @@ const facilityFilterOptions = computed(() => facilityOptions.value.map((facility
 
 const orders = computed(() => store.filteredOrders(bucket));
 const selectedIds = computed(() => new Set(store.selection[bucket]));
-const orderBulkActions = useOrderBulkActions(() => store.selection[bucket], exitSelectMode, { packed: true });
+const orderBulkActions = useOrderBulkActions(() => store.selection[bucket], exitSelectMode);
 const actions = computed(() => [
   ...BULK_ACTIONS[bucket].map((action) => ({
     id: action.id,

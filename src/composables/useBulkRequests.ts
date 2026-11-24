@@ -1,6 +1,7 @@
 import { api, logger } from '@common';
 import { DateTime } from 'luxon';
-import { ACTIVE_STATUS_IDS, BULK_ACTION_CONFIG_IDS, toBulkActionRun, type BulkActionRecord } from '@/utils/bulkActions';
+import bulkActions from '@/config/bulkActions.json';
+import { ACTIVE_STATUS_IDS, BULK_ACTION_CONFIG_IDS, toBulkActionRun, type BulkActionKey } from '@/utils/bulkActions';
 
 /** Configurations installed on this OMS. A missing config cannot accept an upload. */
 export async function fetchBulkActionConfigIds(): Promise<string[]> {
@@ -14,22 +15,17 @@ export async function fetchBulkActionConfigIds(): Promise<string[]> {
 }
 
 /**
- * Uploads `records` as one JSON file against `configId`.
+ * Uploads the CSV to the Data Manager configuration declared for this action.
  *
  * The field names are the ones `upload#DataManagerFile` actually declares: `configId` and
  * `contentFile`. Content-Type is deliberately not set — axios derives the multipart boundary from
  * the FormData, and naming the type without a boundary produces a request the backend cannot
  * parse.
  */
-export async function submitBulkActionMdmFile(
-  configId: string,
-  records: BulkActionRecord[],
-  semanticName: string
-) {
-  if (!records.length) throw new Error('No records to submit');
-
-  const blob = new Blob([JSON.stringify(records, null, 2)], { type: 'application/json' });
-  const fileName = `${semanticName}_${configId}_${DateTime.now().toFormat('yyyyMMddHHmmss')}.json`;
+export async function submitBulkActionMdmFile(action: BulkActionKey, csv: string) {
+  const { configId } = bulkActions[action];
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+  const fileName = `${action}_${configId}_${DateTime.now().toFormat('yyyyMMddHHmmss')}.csv`;
 
   const formData = new FormData();
   formData.append('configId', configId);

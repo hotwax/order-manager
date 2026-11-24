@@ -192,6 +192,7 @@
   "Copy full name": "Copiar nombre completo",
   "Copy phone": "Copiar teléfono",
   "Could not confirm submission. Check Bulk actions before retrying.": "No se pudo confirmar el envío. Consulta Acciones masivas antes de volver a intentarlo.",
+  "Could not create the CSV. Check the required fields.": "No se pudo crear el CSV. Comprueba los campos obligatorios.",
   "Could not export the selection. Please try again.": "No se pudo exportar la selección. Inténtalo de nuevo.",
   "Could not load bad address tasks": "No se pudieron cargar las tareas de dirección incorrecta",
   "Could not load communications": "No se pudieron cargar las comunicaciones",

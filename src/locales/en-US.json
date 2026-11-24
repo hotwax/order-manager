@@ -194,6 +194,7 @@
   "Copy phone": "Copy phone",
   "Copy these logs": "Copy these logs",
   "Could not confirm submission. Check Bulk actions before retrying.": "Could not confirm submission. Check Bulk actions before retrying.",
+  "Could not create the CSV. Check the required fields.": "Could not create the CSV. Check the required fields.",
   "Could not export the selection. Please try again.": "Could not export the selection. Please try again.",
   "Could not load bad address tasks": "Could not load bad address tasks",
   "Could not load communications": "Could not load communications",
