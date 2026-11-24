@@ -19,6 +19,13 @@ import { parseGoodIdentifications } from '@common/db/domain/productDomain';
 // Confirmed present in ORDER docs via the indexed `facilityId` field (see PR #309 field dump).
 export const GENERAL_OPS_PARKING_FACILITY_ID = 'GENERAL_OPS_PARKING';
 
+const UNFILLABLE_PARKING = 'UNFILLABLE_PARKING';
+// These filters must match the same item document before Solr groups the results by order.
+const PENDING_UNFILLABLE_ITEM_FILTERS = [
+  `facilityId:${UNFILLABLE_PARKING}`,
+  'orderItemStatusId:(ITEM_CREATED OR ITEM_APPROVED)'
+];
+
 // Physical fulfillment locations are indexed by their concrete facility type.
 // WAREHOUSE is the live indexed value for distribution centers.
 const PHYSICAL_FULFILLMENT_FACILITY_TYPE_IDS = [
@@ -181,8 +188,7 @@ export function buildOrderLookupPayload(params: OrderSearchParams = {}) {
   if (params.productStoreId && params.productStoreId !== 'All') filters.push(`productStoreId:${escapeSolrValue(params.productStoreId)}`);
 
   const facilityIds = (params.facilityIds ?? []).filter((facilityId) => facilityId && facilityId !== 'All');
-  const facilityFilter = buildShipGroupFacilityFilter(facilityIds);
-  if (facilityFilter) filters.push(facilityFilter);
+  filters.push(...buildShipGroupFacilityFilters(facilityIds));
 
   // Operational parking locations are indexed by concrete child types such as
   // NA rather than their VIRTUAL_FACILITY parent. Exclude physical fulfillment
@@ -209,7 +215,7 @@ export function buildOrderLookupPayload(params: OrderSearchParams = {}) {
       filters.push(`facilityId:(${['_NA_', 'REJECTED_ITM_PARKING', 'REJECTED_PARKING'].map(escapeSolrValue).join(' OR ')})`);
       break;
     case 'Unfillable':
-      filters.push(`facilityId:${escapeSolrValue('UNFILLABLE_PARKING')}`);
+      filters.push(...PENDING_UNFILLABLE_ITEM_FILTERS, `orderStatusId:(${UNFILLABLE_QUEUE_ORDER_STATUSES.join(' OR ')})`);
       break;
     case 'Archived':
       filters.push(`facilityId:${escapeSolrValue(GENERAL_OPS_PARKING_FACILITY_ID)}`);
@@ -353,8 +359,7 @@ export function buildVirtualLocationCountsPayload(params: VirtualLocationCountPa
   if (params.productStoreId && params.productStoreId !== 'All') filters.push(`productStoreId:${escapeSolrValue(params.productStoreId)}`);
 
   const facilityIds = [...new Set((params.facilityIds ?? []).filter((facilityId) => facilityId && facilityId !== 'All'))];
-  const facilityFilter = buildShipGroupFacilityFilter(facilityIds);
-  if (facilityFilter) filters.push(facilityFilter);
+  filters.push(...buildShipGroupFacilityFilters(facilityIds));
 
   return {
     json: {
@@ -385,8 +390,7 @@ function unfillableItemFilters(productStoreId?: string, productId?: string) {
     'docType:ORDER',
     'orderTypeId:SALES_ORDER',
     'orderStatusId:ORDER_APPROVED',
-    'orderItemStatusId:(ITEM_CREATED OR ITEM_APPROVED)',
-    'facilityId:UNFILLABLE_PARKING'
+    ...PENDING_UNFILLABLE_ITEM_FILTERS
   ];
   if (productStoreId && productStoreId !== 'All') filters.push(`productStoreId:${escapeSolrValue(productStoreId)}`);
   if (productId) filters.push(`productId:${escapeSolrValue(productId)}`);
@@ -451,7 +455,7 @@ function unfillableQueueFilters(productStoreId?: string) {
   const filters = [
     'docType:ORDER',
     'orderTypeId:SALES_ORDER',
-    'facilityId:UNFILLABLE_PARKING',
+    ...PENDING_UNFILLABLE_ITEM_FILTERS,
     `orderStatusId:(${UNFILLABLE_QUEUE_ORDER_STATUSES.join(' OR ')})`
   ];
   if (productStoreId && productStoreId !== 'All') filters.push(`productStoreId:${escapeSolrValue(productStoreId)}`);
@@ -833,11 +837,17 @@ function buildOrderDateSolrFilter(dateFrom?: string, dateThru?: string) {
   return `orderDate: [${fromDate} TO ${thruDate}]`;
 }
 
-function buildShipGroupFacilityFilter(facilityIds: string[]) {
-  if (facilityIds.length === 1) return `facilityId:${escapeSolrValue(facilityIds[0])}`;
-  if (facilityIds.length > 1) return `facilityId:(${facilityIds.map(escapeSolrValue).join(' OR ')})`;
+function buildShipGroupFacilityFilters(facilityIds: string[]): string[] {
+  if (!facilityIds.length) return [];
+  const otherIds = facilityIds.filter(id => id !== UNFILLABLE_PARKING);
+  if (!otherIds.length) return PENDING_UNFILLABLE_ITEM_FILTERS;
 
-  return '';
+  const otherFacilities = otherIds.length === 1
+    ? `facilityId:${escapeSolrValue(otherIds[0])}`
+    : `facilityId:(${otherIds.map(escapeSolrValue).join(' OR ')})`;
+  if (otherIds.length === facilityIds.length) return [otherFacilities];
+
+  return [`(${otherFacilities} OR (${PENDING_UNFILLABLE_ITEM_FILTERS.join(' AND ')}))`];
 }
 
 function selectedStatuses(status?: string | string[]) {
