@@ -18,6 +18,7 @@ export function normalizeOrderDoc(doc: any): Order {
     externalId: toStringValue(doc.orderName ?? doc.externalOrderId ?? doc.externalId, orderId),
     orderDate: toStringValue(doc.orderDate ?? doc.orderEntryDate),
     status: toStringValue(doc.orderStatusDesc ?? doc.orderStatusId ?? doc.statusId, 'Created') as Order['status'],
+    statusId: toStringValue(doc.orderStatusId),
     customerId: toStringValue(doc.customerPartyId ?? doc.customerId ?? doc.partyId),
     customerName: customerName || toStringValue(doc.customerPartyName),
     channel: toStringValue(doc.salesChannelDesc ?? doc.salesChannelEnumId ?? doc.productStoreId),

@@ -115,6 +115,35 @@ function cancellableOrderItems(order: any) {
   });
 }
 
+export interface BulkMoveOpenItemsResult {
+  movedItemCount: number;
+  /** Items left where they are: brokered to a facility, already at the destination, or settled. */
+  skippedItemCount: number;
+  /** Orders that could not be read, or where at least one item failed to move. */
+  failedOrderIds: string[];
+}
+
+/**
+ * The items a queue move may carry: open items on a queue or parking ship group, the same
+ * rule Order Detail's park action applies. Everything else on the order is counted as skipped.
+ */
+function queueMoveItems(order: any, toFacilityId: string, isVirtualFacility: (facilityId: string) => boolean) {
+  const movable: Array<{ orderItemSeqId: string; shipGroupSeqId: string }> = [];
+  let skipped = 0;
+  (order?.shipGroups || []).forEach((shipGroup: any) => {
+    const shipGroupSeqId = String(shipGroup.shipGroupSeqId || "").trim();
+    const facilityId = String(shipGroup.facilityId || "").trim();
+    const inQueue = isVirtualFacility(facilityId) && facilityId !== toFacilityId;
+    (shipGroup.items || []).forEach((item: any) => {
+      const orderItemSeqId = String(item.orderItemSeqId || "").trim();
+      if (!orderItemSeqId) return;
+      if (shipGroupSeqId && inQueue && !OrderActionValidator.isItemTerminal(item)) movable.push({ orderItemSeqId, shipGroupSeqId });
+      else skipped++;
+    });
+  });
+  return { movable, skipped };
+}
+
 export const useOrderDetailStore = defineStore("orderDetail", {
   state: () => ({
     byOrderId: {} as Record<string, OrderEntry>,
@@ -655,6 +684,47 @@ export const useOrderDetailStore = defineStore("orderDetail", {
       }));
 
       return results;
+    },
+    /**
+     * Moves each order's open queue items to another queue, one item at a time as Order Detail
+     * does. One order failing does not stop the others, so the result says which need a retry.
+     */
+    async bulkMoveOpenItems(orderIds: string[], toFacilityId: string, isVirtualFacility: (facilityId: string) => boolean): Promise<BulkMoveOpenItemsResult> {
+      const outcomes = await Promise.all(orderIds.map(async (orderId) => {
+        let order: any;
+        try {
+          const orderResponse = await this.getOrder(orderId);
+          if (commonUtil.hasError(orderResponse)) throw orderResponse.data;
+          order = orderPayload(orderResponse.data);
+        } catch (err) {
+          logger.error(`Failed to read order [${orderId}] to move its open items`, err);
+          return { orderId, moved: 0, skipped: 0, failed: true };
+        }
+
+        const { movable, skipped } = queueMoveItems(order, toFacilityId, isVirtualFacility);
+        let moved = 0;
+        let failed = false;
+        for (const { orderItemSeqId, shipGroupSeqId } of movable) {
+          try {
+            await api({
+              url: `oms/orders/${orderId}/moveItemToParking`,
+              method: 'POST',
+              data: { orderId, orderItemSeqId, shipGroupSeqId, toFacilityId },
+            });
+            moved++;
+          } catch (err) {
+            logger.error(`Failed to move item [${orderItemSeqId}] of order [${orderId}]`, err);
+            failed = true;
+          }
+        }
+        return { orderId, moved, skipped, failed };
+      }));
+
+      return {
+        movedItemCount: outcomes.reduce((total, outcome) => total + outcome.moved, 0),
+        skippedItemCount: outcomes.reduce((total, outcome) => total + outcome.skipped, 0),
+        failedOrderIds: outcomes.filter((outcome) => outcome.failed).map((outcome) => outcome.orderId),
+      };
     },
     async bulkUpdateShippingMethods(orderIds: string[], carrierPartyId: string, shipmentMethodTypeId: string) {
       await Promise.allSettled(

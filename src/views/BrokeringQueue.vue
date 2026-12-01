@@ -5,6 +5,7 @@
     empty-title="No orders awaiting brokering"
     empty-message="Approved orders awaiting brokering and items rejected by a facility will appear here."
     :facility-ids="facilityIds"
+    :global-actions="['brokerSelected', 'moveOpenItems']"
     :status="['ORDER_CREATED', 'ORDER_APPROVED']"
     count-key="brokering"
     @clearFilters="clearFacilityFilter"

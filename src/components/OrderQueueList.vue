@@ -154,6 +154,7 @@ import type { Order } from '@/types/order';
 import AddOrderTaskModal from '@/components/tasks/AddOrderTaskModal.vue';
 import EditShippingMethodModal from '@/components/fulfillment/EditShippingMethodModal.vue';
 import RoutingGroupModal from '@/components/fulfillment/RoutingGroupModal.vue';
+import FacilityModal from '@/components/fulfillment/FacilityModal.vue';
 import EmptyState from '@/components/common/EmptyState.vue';
 import ErrorState from '@/components/common/ErrorState.vue';
 
@@ -170,8 +171,9 @@ import { showToast } from '@/utils';
 import { HIDE_SHOPIFY_UNSYNCED_ACTIONS } from '@/config/featureFlags';
 import Actions from '@/authorization/actions';
 import { useUserStore } from '@/store/user';
+import { OrderActionValidator } from '@/utils/OrderActionValidator';
 
-type QueueGlobalAction = 'brokerSelected';
+type QueueGlobalAction = 'brokerSelected' | 'moveOpenItems';
 
 // Oldest first by default: these queues are worked down, so the operator should land on
 // the orders that have been waiting longest rather than on the freshest arrivals.
@@ -263,6 +265,14 @@ const bulkActions = computed(() => [
         fill: 'solid' as const,
         disabled: !canUpdateOrders.value,
         run: openBrokerSelectedModal
+      }]
+    : []),
+  ...(hasGlobalAction('moveOpenItems')
+    ? [{
+        id: 'moveOpenItems',
+        label: translate('Move open items'),
+        disabled: !canUpdateOrders.value,
+        run: openMoveOpenItemsModal
       }]
     : []),
   ...(!HIDE_SHOPIFY_UNSYNCED_ACTIONS
@@ -449,7 +459,26 @@ async function openBrokerSelectedModal() {
   await brokerSelectedOrderShipGroups(orderIds, routingGroupId, productStoreId);
 }
 
-async function brokerSelectedOrderShipGroups(orderIds: string[], routingGroupId: string, productStoreId: string) {
+/**
+ * Selected orders Order Detail would refuse to broker because they are not approved (#232). An
+ * order whose row carries no status is left to the OMS to decide.
+ */
+function unapprovedOrderIds(orderIds: string[]) {
+  const statusById = new Map(searchResults.value.map((order) => [order.id, order.statusId]));
+  return orderIds.filter((orderId) => {
+    const statusId = statusById.get(orderId);
+    return !!statusId && !OrderActionValidator.isOrderApproved({ statusId });
+  });
+}
+
+async function brokerSelectedOrderShipGroups(selectedIds: string[], routingGroupId: string, productStoreId: string) {
+  const skippedOrderIds = unapprovedOrderIds(selectedIds);
+  const orderIds = selectedIds.filter((orderId) => !skippedOrderIds.includes(orderId));
+  if (skippedOrderIds.length) {
+    await showToast(translate('{count} selected orders are not approved yet and were not brokered.', { count: skippedOrderIds.length }));
+  }
+  if (!orderIds.length) return;
+
   loading.value = true;
   try {
     const brokerableShipGroups = await brokerableShipGroupsForOrders(orderIds);
@@ -468,17 +497,20 @@ async function brokerSelectedOrderShipGroups(orderIds: string[], routingGroupId:
         })
       )
     );
+    const failedOrderIds = [...new Set(brokerableShipGroups
+      .filter((_, index) => results[index].status === 'rejected')
+      .map((shipGroup) => shipGroup.orderId))];
     const failureCount = results.filter((result) => result.status === 'rejected').length;
     const successCount = results.length - failureCount;
 
     if (successCount) {
       await showToast(translate('{count} ship groups brokered successfully.', { count: successCount }));
-      exitSelectMode();
-      await runSearch();
     }
     if (failureCount) {
       await showToast(translate('{count} ship groups could not be brokered. Please try again.', { count: failureCount }));
     }
+    keepOnlyFailedSelected(failedOrderIds);
+    if (successCount) await runSearch();
   } catch(err) {
     const serverError = commonUtil.getErrorMessage(err);
     logger.error(err);
@@ -488,13 +520,18 @@ async function brokerSelectedOrderShipGroups(orderIds: string[], routingGroupId:
   }
 }
 
-async function brokerableShipGroupsForOrders(orderIds: string[]) {
-  // Read the facility rows once for the whole sweep rather than per ship group.
+/** Whether a facility is a queue or parking location, read from the facility rows once per sweep. */
+async function virtualShipGroupCheck() {
   const facilityRows = await seed.getFacilities();
   const facilityById = new Map(facilityRows.map((row: any) => [row.facilityId, row]));
   const parentTypeByFacilityType = await seed.getFacilityParentTypeIds(
     facilityRows.map((row: any) => row.facilityTypeId),
   );
+  return (shipGroup: any) => isVirtualShipGroup(shipGroup, facilityById, parentTypeByFacilityType);
+}
+
+async function brokerableShipGroupsForOrders(orderIds: string[]) {
+  const isVirtual = await virtualShipGroupCheck();
 
   const shipGroupsByOrder = await Promise.all(
     orderIds.map(async (orderId) => ({
@@ -505,10 +542,56 @@ async function brokerableShipGroupsForOrders(orderIds: string[]) {
 
   return shipGroupsByOrder.flatMap(({ orderId, shipGroups }) =>
     shipGroups
-      .filter((shipGroup: any) => isVirtualShipGroup(shipGroup, facilityById, parentTypeByFacilityType))
+      .filter((shipGroup: any) => isVirtual(shipGroup))
       .map((shipGroup) => ({ orderId, shipGroupSeqId: shipGroupSeqId(shipGroup) }))
       .filter((shipGroup) => shipGroup.shipGroupSeqId)
   );
+}
+
+async function openMoveOpenItemsModal() {
+  const orderIds = [...selectedOrderIds.value];
+  const modal = await modalController.create({ component: FacilityModal });
+  await modal.present();
+  const { data: toFacilityId } = await modal.onWillDismiss();
+  if (!toFacilityId) return;
+
+  const facilityName = seed.facility(toFacilityId)?.facilityName || toFacilityId;
+  const alert = await alertController.create({
+    header: translate('Move open items'),
+    message: translate('Move the open items of the {count} selected orders to {facility}? Items already brokered to a facility, cancelled or completed are left unchanged.', { count: orderIds.length, facility: facilityName }),
+    buttons: [
+      { text: translate('Cancel'), role: 'cancel' },
+      { text: translate('Move items'), role: 'confirm', handler: () => { void moveOpenItems(orderIds, toFacilityId, facilityName); } },
+    ],
+  });
+  await alert.present();
+}
+
+async function moveOpenItems(orderIds: string[], toFacilityId: string, facilityName: string) {
+  loading.value = true;
+  try {
+    const isVirtual = await virtualShipGroupCheck();
+    const result = await orderDetailStore.bulkMoveOpenItems(orderIds, toFacilityId, (facilityId) => isVirtual({ facilityId }));
+
+    if (result.movedItemCount) {
+      await showToast(result.skippedItemCount
+        ? translate('{count} items moved to {facility}, {skipped} skipped (not open in a queue).', { count: result.movedItemCount, skipped: result.skippedItemCount, facility: facilityName })
+        : translate('{count} items moved to {facility}.', { count: result.movedItemCount, facility: facilityName }));
+    } else if (!result.failedOrderIds.length) {
+      await showToast(translate('The selected orders have no open items in a queue to move.'));
+    }
+    if (result.failedOrderIds.length) {
+      await showToast(translate('Items on {count} orders could not be moved. Those orders are still selected so you can retry.', { count: result.failedOrderIds.length }));
+    }
+    keepOnlyFailedSelected(result.failedOrderIds);
+    if (result.movedItemCount) await runSearch();
+  } catch (err) {
+    const serverError = commonUtil.getErrorMessage(err);
+    logger.error(err);
+    await showToast(`${translate('Failed to move open items. Please try again.')} ${serverError}`);
+  } finally {
+    loading.value = false;
+  }
 }
 
 function shipGroupSeqId(shipGroup: any) {
@@ -521,7 +604,9 @@ function isVirtualShipGroup(
   parentTypeByFacilityType: Record<string, string>,
 ) {
   const facilityId = shipGroup.facilityId || shipGroup.facility?.facilityId || '';
-  if (!facilityId) return true;
+  // `_NA_` is the brokering queue itself: virtual whatever its facility row says, as
+  // isVirtualFacilityId in the order detail store already treats it.
+  if (!facilityId || facilityId === '_NA_') return true;
 
   const facilityRow = facilityById.get(facilityId);
   const facilityTypeId = shipGroup.facilityTypeId || shipGroup.facility?.facilityTypeId || facilityRow?.facilityTypeId;
@@ -548,6 +633,13 @@ function clearFilters() {
 function exitSelectMode() {
   selectMode.value = false;
   selectedOrderIds.value = [];
+}
+
+// After a partial failure only the orders that need another try stay selected, so a retry
+// never repeats work that already went through.
+function keepOnlyFailedSelected(failedOrderIds: string[]) {
+  if (failedOrderIds.length) selectedOrderIds.value = failedOrderIds;
+  else exitSelectMode();
 }
 
 function toggleSelectMode() {
