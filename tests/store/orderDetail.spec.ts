@@ -272,6 +272,115 @@ describe('order detail store', () => {
     });
   });
 
+  describe('bulk move of open items to a queue', () => {
+    const isQueue = (facilityId: string) => !facilityId || ['_NA_', 'PARKING_A', 'PARKING_B'].includes(facilityId);
+
+    it('moves only open items on queue ship groups and counts every other item as skipped', async () => {
+      const store = useOrderDetailStore();
+      orderDetailApi.getOrder.mockResolvedValueOnce({
+        data: [{
+          orderId: 'M1',
+          statusId: 'ORDER_APPROVED',
+          shipGroups: [
+            {
+              shipGroupSeqId: '00001',
+              facilityId: '_NA_',
+              items: [
+                { orderItemSeqId: '00001', statusId: 'ITEM_APPROVED' },
+                { orderItemSeqId: '00002', statusId: 'ITEM_CANCELLED' },
+                { orderItemSeqId: '00003', statusId: 'ITEM_CREATED' }
+              ]
+            },
+            {
+              shipGroupSeqId: '00002',
+              facilityId: 'STORE_1',
+              items: [{ orderItemSeqId: '00004', statusId: 'ITEM_APPROVED' }]
+            },
+            {
+              shipGroupSeqId: '00003',
+              facilityId: 'PARKING_B',
+              items: [{ orderItemSeqId: '00005', statusId: 'ITEM_APPROVED' }]
+            },
+            {
+              shipGroupSeqId: '00004',
+              facilityId: 'PARKING_A',
+              items: [{ orderItemSeqId: '00006', statusId: 'ITEM_COMPLETED' }]
+            }
+          ]
+        }]
+      });
+      vi.mocked(api).mockResolvedValue({ data: {} });
+
+      const result = await store.bulkMoveOpenItems(['M1'], 'PARKING_B', isQueue);
+
+      expect(orderDetailApi.getOrder).toHaveBeenCalledWith('M1');
+      expect(vi.mocked(api).mock.calls.map(([request]) => request)).toEqual([
+        { url: 'oms/orders/M1/moveItemToParking', method: 'POST', data: { orderId: 'M1', orderItemSeqId: '00001', shipGroupSeqId: '00001', toFacilityId: 'PARKING_B' } },
+        { url: 'oms/orders/M1/moveItemToParking', method: 'POST', data: { orderId: 'M1', orderItemSeqId: '00003', shipGroupSeqId: '00001', toFacilityId: 'PARKING_B' } }
+      ]);
+      // Cancelled, brokered to a store, already at the destination, and completed.
+      expect(result).toEqual({ movedItemCount: 2, skippedItemCount: 4, failedOrderIds: [] });
+    });
+
+    it('acts only on the orders it is given', async () => {
+      const store = useOrderDetailStore();
+      orderDetailApi.getOrder.mockImplementation(async (orderId: string) => ({
+        data: { orderId, shipGroups: [{ shipGroupSeqId: '00001', facilityId: '_NA_', items: [{ orderItemSeqId: '00001', statusId: 'ITEM_APPROVED' }] }] }
+      }));
+      vi.mocked(api).mockResolvedValue({ data: {} });
+
+      await store.bulkMoveOpenItems(['M1', 'M3'], 'PARKING_A', isQueue);
+
+      expect(orderDetailApi.getOrder.mock.calls.map(([orderId]) => orderId)).toEqual(['M1', 'M3']);
+      expect(vi.mocked(api).mock.calls.map(([request]: any) => request.url)).toEqual([
+        'oms/orders/M1/moveItemToParking',
+        'oms/orders/M3/moveItemToParking'
+      ]);
+    });
+
+    it('keeps going past a failed item or unreadable order and reports which orders need a retry', async () => {
+      const store = useOrderDetailStore();
+      orderDetailApi.getOrder.mockImplementation(async (orderId: string) => {
+        if (orderId === 'M2') throw new Error('Network Error');
+        return {
+          data: {
+            orderId,
+            shipGroups: [{
+              shipGroupSeqId: '00001',
+              facilityId: '_NA_',
+              items: [
+                { orderItemSeqId: '00001', statusId: 'ITEM_APPROVED' },
+                { orderItemSeqId: '00002', statusId: 'ITEM_APPROVED' }
+              ]
+            }]
+          }
+        };
+      });
+      vi.mocked(api).mockImplementation(async (request: any) => {
+        if (request.data.orderId === 'M1' && request.data.orderItemSeqId === '00001') throw new Error('boom');
+        return { data: {} };
+      });
+
+      const result = await store.bulkMoveOpenItems(['M1', 'M2', 'M3'], 'PARKING_A', isQueue);
+
+      // M1's second item still moves after its first one fails.
+      expect(vi.mocked(api)).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ orderId: 'M1', orderItemSeqId: '00002' }) }));
+      expect(result).toEqual({ movedItemCount: 3, skippedItemCount: 0, failedOrderIds: ['M1', 'M2'] });
+    });
+
+    it('moves nothing from an order with no open item in a queue', async () => {
+      const store = useOrderDetailStore();
+      orderDetailApi.getOrder.mockResolvedValueOnce({
+        data: { orderId: 'M1', shipGroups: [{ shipGroupSeqId: '00001', facilityId: 'STORE_1', items: [{ orderItemSeqId: '00001', statusId: 'ITEM_APPROVED' }] }] }
+      });
+
+      const result = await store.bulkMoveOpenItems(['M1'], 'PARKING_A', isQueue);
+
+      expect(api).not.toHaveBeenCalled();
+      expect(result).toEqual({ movedItemCount: 0, skippedItemCount: 1, failedOrderIds: [] });
+    });
+  });
+
   it('creates a bulk hold for every ship group on each selected order', async () => {
     const store = useOrderDetailStore();
     vi.mocked(api)

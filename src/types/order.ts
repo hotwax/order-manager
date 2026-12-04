@@ -307,6 +307,8 @@ export interface Order {
   identifications?: OrderIdentification[];
   orderDate: string;
   status: OrderStatus;
+  /** The order header status id; `status` may be its display description. */
+  statusId?: string;
   customerId: string;
   customerName?: string;
   channel: string;
