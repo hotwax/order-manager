@@ -261,7 +261,6 @@ const bulkActions = computed(() => [
     ? [{
         id: 'broker',
         label: translate('Broker selected'),
-        fill: 'solid' as const,
         disabled: !canUpdateOrders.value,
         run: openBrokerSelectedModal
       }]
