@@ -162,7 +162,7 @@
         </ion-card>
       </section>
 
-      <ion-modal ref="timeZoneModal" trigger="time-zone-modal" @didPresent="search()" @didDismiss="clearSearch()">
+      <ion-modal ref="timeZoneModal" trigger="time-zone-modal" @didPresent="timeZoneId = currentTimeZone" @didDismiss="queryString = ''">
         <ion-header>
           <ion-toolbar>
             <ion-buttons slot="start">
@@ -173,7 +173,7 @@
             <ion-title>{{ translate("Select time zone") }}</ion-title>
           </ion-toolbar>
           <ion-toolbar>
-            <ion-searchbar @ionFocus="selectSearchBarText($event)" :placeholder="translate('Search time zones')" v-model="queryString" @keyup.enter="findTimeZone()" />
+            <ion-searchbar @ionFocus="selectSearchBarText($event)" :placeholder="translate('Search time zones')" v-model="queryString" />
           </ion-toolbar>
         </ion-header>
 
@@ -276,11 +276,17 @@ const isSavingTimeZone = ref(false);
 const isOmsOffline = ref(false);
 const timeZoneModal = ref();
 const queryString = ref('');
-const filteredTimeZones = ref<any[]>([]);
 const timeZoneId = ref(currentTimeZone.value);
 const browserTimeZone = ref({
   label: '',
   id: Intl.DateTimeFormat().resolvedOptions().timeZone
+});
+const filteredTimeZones = computed(() => {
+  const search = queryString.value.trim().toLowerCase();
+  return timeZones.value.filter((zone) =>
+    !(props.showBrowserTimeZone && zone.id === browserTimeZone.value.id) &&
+    (zone.id.toLowerCase().includes(search) || zone.label.toLowerCase().includes(search))
+  );
 });
 
 onBeforeMount(async () => {
@@ -293,7 +299,6 @@ onBeforeMount(async () => {
     browserTimeZone.value.label = timeZones.value.find((timeZone: any) => timeZone.id.toLowerCase().match(browserTimeZone.value.id.toLowerCase()))?.label || browserTimeZone.value.id;
   }
 
-  findTimeZone();
   isLoading.value = false;
 });
 
@@ -335,31 +340,9 @@ function closeModal() {
   timeZoneModal.value?.$el?.dismiss(null, 'cancel');
 }
 
-function findTimeZone() {
-  const searchedString = queryString.value.toLowerCase();
-  filteredTimeZones.value = timeZones.value.filter((timeZone: any) => timeZone.id.toLowerCase().match(searchedString) || timeZone.label.toLowerCase().match(searchedString));
-
-  if (props.showBrowserTimeZone) {
-    filteredTimeZones.value = filteredTimeZones.value.filter((timeZone: any) => !timeZone.id.toLowerCase().match(browserTimeZone.value.id.toLowerCase()));
-  }
-}
-
 async function selectSearchBarText(event: any) {
   const element = await event.target.getInputElement();
   element.select();
-}
-
-function search() {
-  timeZoneId.value = currentTimeZone.value;
-  isLoading.value = true;
-  findTimeZone();
-  isLoading.value = false;
-}
-
-function clearSearch() {
-  queryString.value = '';
-  filteredTimeZones.value = [];
-  isLoading.value = true;
 }
 
 // Live IndexedDB status

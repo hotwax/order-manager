@@ -16,8 +16,6 @@
       @ionFocus="selectSearchBarText($event)"
       :placeholder="translate('Search facilities')"
       v-model="queryString"
-      @keyup.enter="queryString = $event.target.value; findFacility()"
-      @keydown="preventSpecialCharacters($event)"
     />
     <ion-radio-group v-model="selectedFacilityId">
       <ion-list>
@@ -54,7 +52,7 @@
 <script setup lang="ts">
 import { IonButton, IonButtons, IonContent, IonFab, IonFabButton, IonHeader, IonIcon, IonItem, IonLabel, IonList, IonRadio, IonRadioGroup, IonSearchbar, IonSpinner, IonTitle, IonToolbar, modalController } from '@ionic/vue';
 import { closeOutline, saveOutline } from 'ionicons/icons';
-import { onMounted, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { logger, translate } from '@common';
 import { useOrderStore } from '@/store/order';
 
@@ -70,10 +68,17 @@ type Facility = {
 };
 
 const facilities = ref<Facility[]>([]);
-const filteredFacilities = ref<Facility[]>([]);
 const isLoading = ref(false);
 const selectedFacilityId = ref('');
 const queryString = ref('');
+const filteredFacilities = computed(() => {
+  const search = queryString.value.trim().toLowerCase();
+  if (!search) return facilities.value;
+  return facilities.value.filter((facility) =>
+    facility.facilityName?.toLowerCase().includes(search) ||
+    facility.facilityId?.toLowerCase().includes(search)
+  );
+});
 
 function closeModal(facilityId?: string) {
   modalController.dismiss(facilityId);
@@ -85,32 +90,15 @@ function save() {
   }
 }
 
-function findFacility() {
-  const search = queryString.value.trim().toLowerCase();
-  if (search) {
-    filteredFacilities.value = facilities.value.filter((facility) =>
-      facility.facilityName?.toLowerCase().includes(search) ||
-      facility.facilityId?.toLowerCase().includes(search)
-    );
-  } else {
-    filteredFacilities.value = facilities.value;
-  }
-}
-
 async function selectSearchBarText(event: any) {
   const element = await event.target.getInputElement();
   element.select();
-}
-
-function preventSpecialCharacters(event: any) {
-  if (/[`!@#$%^&*()_+\-=\\|,.<>?~]/.test(event.key)) event.preventDefault();
 }
 
 async function loadFacilities() {
   isLoading.value = true;
   try {
     facilities.value = props.scope === 'physical' ? await fetchPhysicalFacilities() : await useOrderStore().fetchVirtualFacilities();
-    filteredFacilities.value = facilities.value;
   } catch (error) {
     logger.error('Failed to fetch facilities', error);
   } finally {

@@ -31,7 +31,6 @@
       <ion-searchbar
         v-model="queryString"
         :placeholder="translate('Search facilities')"
-        @ionInput="filterFacilities"
         @ionFocus="selectSearchBarText($event)"
       />
     </ion-toolbar>
@@ -242,9 +241,9 @@ const MAX_SHORT_NAMES = 2;
 const isLoading = ref(false);
 const hasFailed = ref(false);
 const allFacilities = ref<FacilityCoverageRow[]>([]);
-const filteredFacilities = ref<FacilityCoverageRow[]>([]);
 const selectedFacilityId = ref(props.currentFacilityId || '');
 const queryString = ref('');
+const filteredFacilities = computed(() => filterFacilityCoverageRows(allFacilities.value, queryString.value));
 const isMobileViewport = ref(false);
 // A single item is always detailed; with more than one the strip decides.
 const detailedItemIndex = ref(props.items.length === 1 ? 0 : -1);
@@ -259,10 +258,6 @@ function save() {
   if (canSave.value) {
     modalController.dismiss(selectedFacilityId.value);
   }
-}
-
-function filterFacilities() {
-  filteredFacilities.value = filterFacilityCoverageRows(allFacilities.value, queryString.value);
 }
 
 function isDetailedItem(index: number) {
@@ -418,7 +413,6 @@ async function fetchFacilityInventory() {
         : [],
       facilityName: (facilityId) => facilityNameById.get(facilityId) ?? facilityId
     }));
-    filterFacilities();
   } catch (error) {
     hasFailed.value = true;
     logger.error('Failed to fetch facility inventory', error);
