@@ -197,7 +197,6 @@ import { computed, onMounted, ref, watch } from 'vue';
 import { storeToRefs } from 'pinia';
 import { useOrderStore, DEFAULT_ORDER_SEARCH_SORT } from '@/store/order';
 import { useOrderDetailStore } from '@/store/orderDetail';
-import { useUserStore } from '@/store/user';
 import { useProductStore } from '@/store/productStore';
 import { useSeedData } from '@common/db';
 import router from '@/router';
@@ -214,16 +213,14 @@ import OrderRow from '@/components/orders/OrderRow.vue';
 import { toSearchOrderRowViewModel } from '@/utils/orderRows';
 import { buildSelectedOrdersCsv } from '@/utils/findExport';
 import { useFindSelection } from '@/composables/useFindSelection';
+import { useOrderBulkActions } from '@/composables/useOrderBulkActions';
 import BulkSelectionFooter from '@/components/common/BulkSelectionFooter.vue';
 import FindResultsHeader from '@/components/common/FindResultsHeader.vue';
 import { showToast } from '@/utils';
-import { HIDE_SHOPIFY_UNSYNCED_ACTIONS } from '@/config/featureFlags';
-import Actions from "@/authorization/actions";
 
 const seed = useSeedData();
 const orderStore = useOrderStore();
 const orderDetailStore = useOrderDetailStore();
-const userStore = useUserStore();
 const productStore = useProductStore();
 const { searchQuery, searchFilters, searchSort, searchResults, searchTotal, loading, error, hasMore } = storeToRefs(orderStore);
 
@@ -258,21 +255,10 @@ const statusFilterLabel = computed(() => {
 
   return translate('{count} statuses', { count: selectedStatusIds.value.length });
 });
-const canCancelOrders = computed(() => userStore.hasPermission(Actions.APP_ORDER_CANCEL));
-const canUpdateOrders = computed(() => userStore.hasPermission(Actions.APP_ORDER_UPDATE));
-const canCreateOrderTasks = computed(() => userStore.hasPermission(Actions.APP_ORDER_TASK_CREATE));
 
-const bulkActions = computed(() => [
-  ...(!HIDE_SHOPIFY_UNSYNCED_ACTIONS && canCancelOrders.value
-    ? [{ id: 'cancelOrders', label: translate('Cancel open items'), destructive: true, run: confirmCancelOrders }]
-    : []),
-  ...(canUpdateOrders.value
-    ? [{ id: 'shipping', label: translate('Edit shipping method'), run: openEditShippingMethodModal }]
-    : []),
-  ...(canCreateOrderTasks.value
-    ? [{ id: 'task', label: translate('Add task'), run: openAddTaskModal }]
-    : [])
-]);
+const bulkActions = useOrderBulkActions(() => selectedOrderIds.value, exitSelectMode, {
+  existing: { cancelItems: confirmCancelOrders, createTasks: openAddTaskModal, shipMethod: openEditShippingMethodModal }
+});
 
 
 onMounted(async () => {

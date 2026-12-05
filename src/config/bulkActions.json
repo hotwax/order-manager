@@ -1,0 +1,92 @@
+{
+  "park": {
+    "configId": "UPDATE_ORDER_PARKING",
+    "importServiceName": "co.hotwax.oms.order.OrderServices.park#Order",
+    "rowSource": "approvedShipGroup",
+    "label": "Park orders",
+    "activityLabel": "Park orders",
+    "pages": ["/orders", "/unfillable", "/brokering", "/open", "/inflight"],
+    "columns": [
+      { "name": "orderId", "type": "string", "required": true },
+      { "name": "shipGroupSeqId", "type": "string", "required": true },
+      { "name": "facilityId", "type": "string", "required": true }
+    ]
+  },
+  "facility": {
+    "configId": "UPDATE_ORDER_FACILITY",
+    "importServiceName": "co.hotwax.oms.impl.OrderReservationServices.process#OrderItemAllocation",
+    "rowSource": "approvedVirtualItem",
+    "label": "Change facility",
+    "activityLabel": "Re-route fulfillment facility",
+    "pages": ["/orders", "/unfillable", "/brokering", "/open", "/inflight"],
+    "columns": [
+      { "name": "orderId", "type": "string", "required": true },
+      { "name": "orderItemSeqId", "type": "string", "required": true },
+      { "name": "facilityId", "type": "string", "required": true },
+      { "name": "quantity", "type": "decimal", "required": true },
+      { "name": "expectedSourceFacilityId", "type": "string", "required": true }
+    ]
+  },
+  "shipMethod": {
+    "configId": "UPDATE_ORDER_SHIP_METHOD",
+    "importServiceName": "co.hotwax.oms.order.OrderServices.update#ShippingMethod",
+    "rowSource": "shipGroup",
+    "label": "Edit shipping method",
+    "activityLabel": "Update carrier & shipping method",
+    "pages": ["/orders", "/unfillable", "/brokering", "/open", "/inflight", "/packed"],
+    "columns": [
+      { "name": "orderId", "type": "string", "required": true },
+      { "name": "shipGroupSeqId", "type": "string", "required": true },
+      { "name": "carrierPartyId", "type": "string", "required": true },
+      { "name": "shipmentMethodTypeId", "type": "string", "required": true }
+    ]
+  },
+  "shipDates": {
+    "configId": "UPDATE_ORDER_SHIP_DATES",
+    "importServiceName": "co.hotwax.oms.order.OrderServices.update#OrderItemShipGroup",
+    "rowSource": "shipGroup",
+    "label": "Edit ship dates",
+    "activityLabel": "Update ship dates",
+    "pages": ["/orders", "/unfillable", "/brokering", "/open", "/inflight", "/packed"],
+    "columns": [
+      { "name": "orderId", "type": "string", "required": true },
+      { "name": "shipGroupSeqId", "type": "string", "required": true },
+      { "name": "shipAfterDate", "type": "timestamp", "required": false, "label": "Ship after" },
+      { "name": "shipByDate", "type": "timestamp", "required": false, "label": "Ship by" },
+      { "name": "estimatedShipDate", "type": "timestamp", "required": false, "label": "Estimated ship date" },
+      { "name": "estimatedDeliveryDate", "type": "timestamp", "required": false, "label": "Estimated delivery date" }
+    ]
+  },
+  "cancelItems": {
+    "configId": "CANCEL_ORDER_ITEMS",
+    "importServiceName": "co.hotwax.orderledger.order.OrderServices.cancel#SalesOrderItem",
+    "rowSource": "openItem",
+    "label": "Cancel open items",
+    "activityLabel": "Cancel open items",
+    "pages": ["/orders", "/unfillable", "/brokering", "/open", "/inflight"],
+    "columns": [
+      { "name": "orderId", "type": "string", "required": true },
+      { "name": "orderItemSeqId", "type": "string", "required": true },
+      { "name": "expectedItemStatusId", "type": "string", "required": true },
+      { "name": "reason", "type": "string", "required": true },
+      { "name": "comment", "type": "string", "required": false }
+    ]
+  },
+  "createTasks": {
+    "configId": "CREATE_ORDER_TASKS",
+    "importServiceName": "co.hotwax.oms.order.OrderServices.create#OrderTask",
+    "rowSource": "shipGroup",
+    "label": "Add task",
+    "activityLabel": "Create order tasks",
+    "pages": ["/orders", "/unfillable", "/brokering", "/open", "/inflight", "/packed"],
+    "columns": [
+      { "name": "orderId", "type": "string", "required": true },
+      { "name": "shipGroupSeqId", "type": "string", "required": true },
+      { "name": "workEffortTypeId", "type": "string", "required": true },
+      { "name": "workEffortPurposeTypeId", "type": "string", "required": true },
+      { "name": "workEffortName", "type": "string", "required": true },
+      { "name": "description", "type": "string", "required": true },
+      { "name": "assigneePartyId", "type": "string", "required": false }
+    ]
+  }
+}

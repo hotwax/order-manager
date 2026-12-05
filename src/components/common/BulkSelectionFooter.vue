@@ -3,24 +3,24 @@
     <ion-toolbar>
       <div class="bulk-actions">
         <span class="bulk-selection-count" aria-live="polite">{{ translate('{count} selected', { count }) }}</span>
-        <ion-button
-          class="bulk-action-more"
-          fill="outline"
-          aria-haspopup="dialog"
-          :disabled="actionsDisabled"
-          @click="openBulkActions"
-        >
-          {{ translate('More actions') }}
-        </ion-button>
         <ion-buttons class="bulk-action-buttons">
-          <ion-button fill="outline" :disabled="actionsDisabled" @click="exportSelected">
+          <ion-button
+            class="bulk-action-more"
+            fill="clear"
+            aria-haspopup="dialog"
+            :disabled="actionsDisabled"
+            @click="openBulkActions"
+          >
+            {{ translate('More actions') }}
+          </ion-button>
+          <ion-button fill="clear" :disabled="actionsDisabled" @click="exportSelected">
             {{ translate('Export selected CSV') }}
           </ion-button>
           <ion-button
             v-for="action in actions"
             :key="action.id"
-            :fill="action.fill || 'outline'"
-            :color="action.destructive ? 'danger' : 'primary'"
+            fill="clear"
+            :color="action.destructive ? 'danger' : undefined"
             :disabled="actionsDisabled || action.disabled"
             @click="action.run"
           >
@@ -48,7 +48,6 @@ const props = defineProps<{
     label: string;
     destructive?: boolean;
     disabled?: boolean;
-    fill?: 'outline' | 'solid';
     run: () => void | Promise<void>;
   }>;
 }>();
@@ -119,7 +118,7 @@ async function openBulkActions() {
 }
 
 @container (max-width: 900px) {
-  .bulk-action-buttons {
+  .bulk-action-buttons > ion-button:not(.bulk-action-more) {
     display: none;
   }
 

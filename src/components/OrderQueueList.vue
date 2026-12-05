@@ -161,13 +161,13 @@ const seed = useSeedData();
 import DateFilterSelect from '@/components/common/DateFilterSelect.vue';
 import SearchFilterCard from '@/components/common/SearchFilterCard.vue';
 import UniformFilterLayout from '@/components/common/UniformFilterLayout.vue';
+import { useOrderBulkActions } from '@/composables/useOrderBulkActions';
 import BulkSelectionFooter from '@/components/common/BulkSelectionFooter.vue';
 import { buildSelectedOrdersCsv } from '@/utils/findExport';
 import OrderRow from '@/components/orders/OrderRow.vue';
 import OrderSortPopover from '@/components/orders/OrderSortPopover.vue';
 import { toSearchOrderRowViewModel } from '@/utils/orderRows';
 import { showToast } from '@/utils';
-import { HIDE_SHOPIFY_UNSYNCED_ACTIONS } from '@/config/featureFlags';
 import Actions from '@/authorization/actions';
 import { useUserStore } from '@/store/user';
 
@@ -213,9 +213,7 @@ const orderTaskStore = useOrderTaskStore();
 const productStore = useProductStore();
 const userStore = useUserStore();
 // The same permissions Find orders checks for each bulk action.
-const canCancelOrders = computed(() => userStore.hasPermission(Actions.APP_ORDER_CANCEL));
 const canUpdateOrders = computed(() => userStore.hasPermission(Actions.APP_ORDER_UPDATE));
-const canCreateOrderTasks = computed(() => userStore.hasPermission(Actions.APP_ORDER_TASK_CREATE));
 const ionRouter = useIonRouter();
 
 const PAGE_SIZE = 50;
@@ -255,27 +253,19 @@ function hasGlobalAction(action: QueueGlobalAction): boolean {
   return props.globalActions?.includes(action) ?? false;
 }
 
+const orderBulkActions = useOrderBulkActions(() => selectedOrderIds.value, exitSelectMode, {
+  existing: { cancelItems: confirmCancelOrders, createTasks: openAddTaskModal, shipMethod: openEditShippingMethodModal }
+});
 const bulkActions = computed(() => [
   ...(hasGlobalAction('brokerSelected')
     ? [{
         id: 'broker',
         label: translate('Broker selected'),
-        fill: 'solid' as const,
         disabled: !canUpdateOrders.value,
         run: openBrokerSelectedModal
       }]
     : []),
-  ...(!HIDE_SHOPIFY_UNSYNCED_ACTIONS
-    ? [{
-        id: 'cancelOrders',
-        label: translate('Cancel open items'),
-        destructive: true,
-        disabled: !canCancelOrders.value,
-        run: confirmCancelOrders
-      }]
-    : []),
-  { id: 'shipping', label: translate('Edit shipping method'), disabled: !canUpdateOrders.value, run: openEditShippingMethodModal },
-  { id: 'task', label: translate('Add task'), disabled: !canCreateOrderTasks.value, run: openAddTaskModal }
+  ...orderBulkActions.value
 ]);
 
 function buildOrdersCsv() {

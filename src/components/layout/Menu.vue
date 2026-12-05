@@ -1,5 +1,5 @@
 <template>
-  <ion-menu side="start" content-id="main-content" type="overlay" :disabled="!isAuthenticated || router.currentRoute.value.path === '/login'">
+  <ion-menu @ionWillOpen="refreshBulkCount" side="start" content-id="main-content" type="overlay" :disabled="!isAuthenticated || router.currentRoute.value.path === '/login'">
     <ion-header>
       <ion-toolbar>
         <ion-title>{{ translate("Order Manager") }}</ion-title>
@@ -102,6 +102,13 @@
           </ion-item>
         </ion-menu-toggle>
         <ion-menu-toggle :auto-hide="false">
+          <ion-item v-if="hasPermission(Actions.APP_ORDERS_VIEW)" button router-link="/bulk-actions" router-direction="root" :class="{ selected: selectedPage === '/bulk-actions' }">
+            <ion-icon slot="start" :icon="layersOutline" />
+            <ion-label>{{ translate("Bulk actions") }}</ion-label>
+            <ion-badge v-if="activeBulkActionRuns" slot="end" color="primary">{{ activeBulkActionRuns }}</ion-badge>
+          </ion-item>
+        </ion-menu-toggle>
+        <ion-menu-toggle :auto-hide="false">
           <ion-item button router-link="/settings" router-direction="root" :class="{ selected: selectedPage === '/settings' }">
             <ion-icon slot="start" :icon="settingsOutline" />
             <ion-label>{{ translate("Settings") }}</ion-label>
@@ -130,6 +137,7 @@ import {
   cubeOutline,
   funnelOutline,
   gitNetworkOutline,
+  layersOutline,
   locationOutline,
   pauseCircleOutline,
   peopleOutline,
@@ -141,10 +149,11 @@ import {
 import { commonUtil, DxpOmsInstanceFooter, translate } from '@common';
 import { useAuth } from '@common/composables/useAuth';
 import router from '@/router';
+import { fetchActiveBulkActionRunCount } from '@/composables/useBulkRequests';
 import { useOrderStore } from '@/store/order';
 import { useProductStore } from '@/store/productStore';
 import { useUserStore } from '@/store/user';
-import { computed, onMounted } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import Actions from "@/authorization/actions";
 import { formatNumber } from "@/utils/format";
 
@@ -173,6 +182,12 @@ function omsInstanceLabel() {
 // Queue rollups shown as menu badges. Each count is published to this shared map as
 // a byproduct of the matching page (or the Funnel) fetching its own data, so the
 // badge reflects the latest count the app has loaded. A missing key = not yet loaded.
+const activeBulkActionRuns = ref(0);
+async function refreshBulkCount() {
+  if (isAuthenticated.value && hasPermission(Actions.APP_ORDERS_VIEW)) {
+    activeBulkActionRuns.value = await fetchActiveBulkActionRunCount();
+  }
+}
 const rollupCounts = computed(() => orderStore.navCounts);
 
 function hasPermission(permissionId: string) {
