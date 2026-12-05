@@ -1118,7 +1118,7 @@
   "The request is cancelled and no inventory moves.": "La solicitud se cancela y no se mueve inventario.",
   "The selected customer is not available in this workspace.": "El cliente seleccionado no está disponible en este espacio de trabajo.",
   "The selected return is not available in this workspace.": "La devolución seleccionada no está disponible en este espacio de trabajo.",
-  "The ship-by date is applied to every ship group of the {count} selected order(s).": "La fecha límite de envío se aplicará a todos los grupos de envío de los {count} pedidos seleccionados.",
+  "Choose the dates to update on every ship group of the selected orders ({count}). Blank fields keep their current dates.": "Elige las fechas que quieres actualizar en cada grupo de envío de los pedidos seleccionados ({count}). Los campos en blanco conservan sus fechas actuales.",
   "The status flow does not allow cancelling from the current item status.": "El flujo de estados no permite cancelar desde el estado actual del artículo.",
   "The status flow does not allow cancelling from the current order status.": "El flujo de estados no permite cancelar desde el estado actual del pedido.",
   "The timezone you select is used to ensure automations you schedule are always accurate to the time you select.": "La zona horaria que seleccione se utiliza para garantizar que las automatizaciones que programe sean siempre precisas según la hora que elija.",

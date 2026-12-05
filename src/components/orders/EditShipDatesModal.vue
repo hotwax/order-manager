@@ -15,21 +15,21 @@
     <ion-list lines="none">
       <ion-item>
         <ion-label>
-          {{ translate('The ship-by date is applied to every ship group of the {count} selected order(s).', { count: props.orderCount }) }}
+          {{ translate('Choose the dates to update on every ship group of the selected orders ({count}). Blank fields keep their current dates.', { count: props.orderCount }) }}
         </ion-label>
       </ion-item>
-      <ion-item>
-        <ion-input data-testid="bulk-ship-dates-date-input"
-          :label="translate('Ship by')"
+      <ion-item v-for="column in dateColumns" :key="column.name">
+        <ion-input :data-testid="column.name === 'shipByDate' ? 'bulk-ship-dates-date-input' : `bulk-ship-dates-${column.name}-input`"
+          :label="translate(column.label ?? column.name)"
           label-placement="stacked"
           type="date"
-          v-model="shipByDate"
+          v-model="dates[column.name]"
         />
       </ion-item>
     </ion-list>
 
     <ion-fab vertical="bottom" horizontal="end" slot="fixed">
-      <ion-fab-button data-testid="bulk-ship-dates-save-btn" :disabled="!!props.unavailable || !shipByDate" @click="confirm()" :aria-label="translate('Save')">
+      <ion-fab-button data-testid="bulk-ship-dates-save-btn" :disabled="!canSave" @click="confirm()" :aria-label="translate('Save')">
         <ion-icon :icon="saveOutline" />
       </ion-fab-button>
     </ion-fab>
@@ -39,26 +39,25 @@
 <script setup lang="ts">
 import { IonButton, IonButtons, IonContent, IonFab, IonFabButton, IonHeader, IonIcon, IonInput, IonItem, IonLabel, IonList, IonTitle, IonToolbar, modalController } from '@ionic/vue';
 import { closeOutline, saveOutline } from 'ionicons/icons';
-import { ref } from 'vue';
+import { computed, reactive } from 'vue';
 import { translate } from '@common';
+import bulkActions from '@/config/bulkActions.json';
 
 const props = defineProps<{
   unavailable?: string;
   orderCount: number;
 }>();
 
-// Ship-by is the only date the ship group itself carries. estimatedShipDate belongs to the
-// shipment and estimatedDeliveryDate to the order item, so neither can be set from an
-// order-level bulk action.
-const shipByDate = ref('');
+const dateColumns = bulkActions.shipDates.columns.filter(column => column.type === 'timestamp');
+const dates = reactive<Record<string, string>>({});
+const canSave = computed(() => !props.unavailable && Object.values(dates).some(Boolean));
 
 function dismiss() {
   modalController.dismiss(null, 'cancel');
 }
 
 function confirm() {
-  if (!shipByDate.value) return;
-  modalController.dismiss({ shipByDate: shipByDate.value }, 'confirm');
+  if (canSave.value) modalController.dismiss({ ...dates }, 'confirm');
 }
 </script>
 

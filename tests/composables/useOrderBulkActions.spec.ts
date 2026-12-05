@@ -62,7 +62,7 @@ describe('bulk actions on order selections', () => {
     expect(fetchBulkActionTargets).toHaveBeenCalledWith('shipDates', ['A', 'B'], expect.any(Function));
     expect(submitBulkActionMdmFile).toHaveBeenCalledOnce();
     expect(submitBulkActionMdmFile).toHaveBeenCalledWith(
-      'shipDates', '"orderId","shipGroupSeqId","shipByDate"\r\n"A","01","2026-12-10 00:00:00"\r\n"A","02","2026-12-10 00:00:00"'
+      'shipDates', '"orderId","shipGroupSeqId","shipAfterDate","shipByDate","estimatedShipDate","estimatedDeliveryDate"\r\n"A","01","","2026-12-10 00:00:00","",""\r\n"A","02","","2026-12-10 00:00:00","",""'
     );
     expect(submitted).toHaveBeenCalledOnce();
   });

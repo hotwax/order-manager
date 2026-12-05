@@ -58,10 +58,21 @@ describe('bulk action CSV schema', () => {
   });
 
   it('uses schema order, ignores extra dialog fields and keeps the selected order id', () => {
-    const [order, , date] = bulkActions.shipDates.columns;
+    const [order] = bulkActions.shipDates.columns;
+    const date = bulkActions.shipDates.columns.find(column => column.name === 'shipByDate')!;
     expect(buildBulkActionCsv([date, order], [{ orderId: '00001' }], {
       shipByDate: '2026-12-10', orderId: 'different', unrelated: 'ignore me'
     })).toBe('"shipByDate","orderId"\r\n"2026-12-10 00:00:00","00001"');
+  });
+
+  it('serializes all four ship-group dates for the OMS service', () => {
+    const csv = buildBulkActionCsv(bulkActions.shipDates.columns, [{ orderId: 'A', shipGroupSeqId: '01' }], {
+      shipAfterDate: '2026-12-10', shipByDate: '2026-12-12', estimatedShipDate: '2026-12-11', estimatedDeliveryDate: '2026-12-14'
+    });
+    expect(csv.split('\r\n')).toEqual([
+      '"orderId","shipGroupSeqId","shipAfterDate","shipByDate","estimatedShipDate","estimatedDeliveryDate"',
+      '"A","01","2026-12-10 00:00:00","2026-12-12 00:00:00","2026-12-11 00:00:00","2026-12-14 00:00:00"'
+    ]);
   });
 
   it('preserves commas, quotes, backslashes, whitespace, newlines and leading comment markers for the OMS reader', () => {

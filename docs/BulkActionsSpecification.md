@@ -16,7 +16,7 @@ The app checks the connected instance when an operator opens an action. Both the
 
 On a configured instance, confirming uploads a UTF-8 CSV with one row per eligible item or ship group. The app posts `configId` and `contentFile` to `admin/uploadDataManagerFile` and acknowledges the request when the OMS returns a log ID.
 
-Operators select orders. Before uploading, the app reads current OMS order details and deduplicates the affected rows. Parking sends each group with approved items. Shipping methods, ship-by dates and tasks send one row per ship group. Facility release and cancellation send one row per eligible order item. Facility allocation expects approved items in virtual facilities. The date action edits the ship-by date on ship groups. The task picker uses the current app’s operator hold purposes.
+Operators select orders. Before uploading, the app reads current OMS order details and deduplicates the affected rows. Parking sends each group with approved items. Shipping methods, dates and tasks send one row per ship group. Facility release and cancellation send one row per eligible order item. Facility allocation expects approved items in virtual facilities. Operators can set any combination of Ship after, Ship by, Estimated ship date and Estimated delivery date. Blank date fields preserve each group's existing values. The task picker uses the current app’s operator hold purposes.
 
 ## Activity
 
@@ -24,6 +24,6 @@ The Bulk actions page (`/bulk-actions`) shows Data Manager logs for the six conf
 
 ## Rollout
 
-The companion OMS branch carries matching configurations for fresh installs and upgrades. They use the sequential queue with one transaction per item or ship-group row and retain the normal entity data feeds. [OMS pull request](https://github.com/hotwax/oms/pull/1343)
+Install the companion OMS change before releasing this app to an instance. An instance with the earlier `UPDATE_ORDER_SHIP_DATES` configuration passes the config check, but its service accepts only Ship by. The companion branch carries matching configurations for fresh installs and upgrades. They use the sequential queue with one transaction per item or ship-group row and retain the normal entity data feeds. [OMS pull request](https://github.com/hotwax/oms/pull/1343)
 
 Before enabling an instance, exercise each enabled action in UAT with representative orders and the intended operator permissions. Verify the resulting order and ship-group changes, a mixed-success file and its download, and pending-request cancellation. Keep item cancellation gated until the OMS-to-Shopify cancellation flow is verified.

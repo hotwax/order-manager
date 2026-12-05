@@ -51,7 +51,10 @@
     "columns": [
       { "name": "orderId", "type": "string", "required": true },
       { "name": "shipGroupSeqId", "type": "string", "required": true },
-      { "name": "shipByDate", "type": "timestamp", "required": true }
+      { "name": "shipAfterDate", "type": "timestamp", "required": false, "label": "Ship after" },
+      { "name": "shipByDate", "type": "timestamp", "required": false, "label": "Ship by" },
+      { "name": "estimatedShipDate", "type": "timestamp", "required": false, "label": "Estimated ship date" },
+      { "name": "estimatedDeliveryDate", "type": "timestamp", "required": false, "label": "Estimated delivery date" }
     ]
   },
   "cancelItems": {
