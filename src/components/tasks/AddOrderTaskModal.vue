@@ -12,74 +12,96 @@
 
   <ion-content>
     <p v-if="props.unavailable" role="status" class="ion-padding-horizontal">{{ props.unavailable }}</p>
-    <ion-list>
-      <ion-item v-if="props.shipGroups && props.shipGroups.length > 1">
-        <ion-select
-          :label="requiredLabel('Ship groups')"
-          label-placement="stacked"
-          interface="popover"
-          :multiple="true"
-          :placeholder="translate('Select ship groups')"
-          required
-          v-model="selectedShipGroupSeqIds"
-        >
-          <ion-select-option v-for="shipGroup in props.shipGroups" :key="shipGroup.id" :value="shipGroup.id">
-            {{ shipGroup.label || shipGroup.id }}
-          </ion-select-option>
-        </ion-select>
-      </ion-item>
-      <ion-item>
-        <ion-input
-          :label="requiredLabel('Task name')"
-          label-placement="stacked"
-          :placeholder="translate('Enter task name')"
-          :value="form.workEffortName"
-          required
-          @ionInput="handleTaskNameInput($event.detail.value)"
-        />
-      </ion-item>
-      <!-- Task type is internal to the hold-task flow: when the caller supplies a
-           default type (e.g. RESOLVE_ONHOLD_ORDER), hide the selector and submit it
-           internally. The generic bulk "Add task" flow (no default) still shows it. -->
-      <!-- Task purpose picker with workflow icons: ion-select-option can't render
-           icons, so use an anchored popover list (icons centralized in taskPurposeIcons).
-           #391 fixes the work-effort type to a constant, so no type selector is shown. -->
-      <ion-item button :detail="false" id="task-purpose-trigger">
-        <ion-label>
-          <p>{{ requiredLabel('Task purpose') }}</p>
-          <span :class="{ 'task-purpose-placeholder': !form.workEffortPurposeTypeId }">{{ selectedPurposeLabel }}</span>
-        </ion-label>
-      </ion-item>
-      <ion-popover trigger="task-purpose-trigger" trigger-action="click" dismiss-on-select :show-backdrop="false">
-        <ion-content>
-          <ion-list>
-            <ion-item
-              v-for="option in taskPurposes"
-              :key="option.enumId"
-              button
-              :detail="false"
-              @click="form.workEffortPurposeTypeId = option.enumId"
-            >
-              <ion-icon v-if="getTaskPurposeIcon(option.enumId)" slot="start" :icon="getTaskPurposeIcon(option.enumId)" />
-              <ion-label>{{ option.description || option.enumName || option.enumId }}</ion-label>
-            </ion-item>
-          </ion-list>
-        </ion-content>
-      </ion-popover>
-      <ion-item>
-        <ion-textarea
-          :label="requiredLabel('Description')"
-          label-placement="stacked"
-          :placeholder="translate('Enter description')"
-          :rows="3"
-          required
-          v-model="form.description"
-        />
-      </ion-item>
-    </ion-list>
+    <div class="task-form ion-padding">
+      <ion-input
+        data-testid="add-task-name-input"
+        :label="requiredLabel('Task name')"
+        label-placement="stacked"
+        fill="outline"
+        :placeholder="translate('Enter task name')"
+        :value="form.workEffortName"
+        required
+        @ionInput="handleTaskNameInput($event.detail.value)"
+      />
+      <ion-select
+        v-if="props.shipGroups && props.shipGroups.length > 1"
+        data-testid="add-task-ship-groups-select"
+        :label="requiredLabel('Ship groups')"
+        label-placement="stacked"
+        fill="outline"
+        interface="popover"
+        multiple
+        :placeholder="translate('Select ship groups')"
+        v-model="selectedShipGroupSeqIds"
+      >
+        <ion-select-option v-for="group in props.shipGroups" :key="group.id" :value="group.id">
+          {{ group.label || group.id }}
+        </ion-select-option>
+      </ion-select>
+
+      <div v-if="props.defaultWorkEffortPurposeTypeId" class="picker-field">
+        <ion-input inert aria-hidden="true" readonly fill="outline" label-placement="stacked"
+          :label="requiredLabel('Task purpose')" :value="selectedPurposeLabel">
+          <ion-icon slot="end" :icon="chevronDownOutline" aria-hidden="true" />
+        </ion-input>
+        <button type="button" :id="purposeTrigger" data-testid="add-task-purpose-btn"
+          :aria-label="[translate('Task purpose'), selectedPurposeLabel].join(', ')" aria-haspopup="dialog" />
+        <ion-popover :trigger="purposeTrigger" size="cover" dismiss-on-select>
+          <ion-content>
+            <ion-list>
+              <ion-item v-for="option in taskPurposes" :key="option.enumId" button :detail="false"
+                @click="form.workEffortPurposeTypeId = option.enumId">
+                <ion-icon v-if="getTaskPurposeIcon(option.enumId)" slot="start" :icon="getTaskPurposeIcon(option.enumId)" />
+                <ion-label>{{ option.description || option.enumName || option.enumId }}</ion-label>
+              </ion-item>
+            </ion-list>
+          </ion-content>
+        </ion-popover>
+      </div>
+
+      <div class="picker-field">
+        <ion-input inert aria-hidden="true" readonly fill="outline" label-placement="stacked"
+          :label="translate('Assign to')" :value="assignee?.name || translate('Unassigned')">
+          <ion-icon slot="end" :icon="chevronDownOutline" aria-hidden="true" />
+        </ion-input>
+        <button type="button" :id="assigneeTrigger" data-testid="add-task-assignee-btn"
+          :aria-label="[translate('Assign to'), assignee?.name || translate('Unassigned')].join(', ')" aria-haspopup="dialog" />
+        <ion-popover ref="assigneePopover" :trigger="assigneeTrigger" size="cover" @willPresent="load" @didDismiss="query = ''">
+          <ion-content>
+            <div class="ion-padding">
+              <ion-input v-model="query" type="search" fill="outline" label-placement="stacked"
+                :label="translate('Search by name or login')" data-testid="add-task-assignee-search" />
+            </div>
+            <ion-list lines="none">
+              <ion-item button :detail="false" @click="chooseAssignee(null)">{{ translate('Unassigned') }}</ion-item>
+              <ion-item v-if="loading" role="status">
+                <ion-spinner slot="start" name="crescent" />{{ translate('Loading users') }}
+              </ion-item>
+              <ion-item v-else-if="failed" role="status">
+                <ion-label>{{ translate('Could not load assignees.') }}</ion-label>
+                <ion-button slot="end" fill="clear" @click="load">{{ translate('Retry') }}</ion-button>
+              </ion-item>
+              <ion-item v-else-if="!matchingPeople.length" role="status">{{ translate('No matching users') }}</ion-item>
+              <ion-item v-for="person in matchingPeople" :key="person.partyId" button :detail="false"
+                :data-testid="`add-task-assignee-option-${person.partyId}`" @click="chooseAssignee(person)">
+                <ion-label>{{ person.name }}<p v-if="person.login !== person.name">{{ person.login }}</p></ion-label>
+                <ion-icon v-if="person.partyId === assignee?.partyId" slot="end" :icon="checkmarkOutline" color="primary" />
+              </ion-item>
+            </ion-list>
+          </ion-content>
+        </ion-popover>
+      </div>
+      <ion-note v-if="assignee && !supportsAssignment" color="warning" role="status">
+        {{ translate('This OMS needs an update to save an assignee. Choose Unassigned to continue.') }}
+      </ion-note>
+
+      <ion-textarea v-model="form.description" fill="outline" label-placement="stacked"
+        :label="requiredLabel('Description')" :placeholder="translate('Enter description')" :rows="4" required
+        data-testid="add-task-description-input" />
+    </div>
 
     <ion-fab vertical="bottom" horizontal="end" slot="fixed">
-      <ion-fab-button :disabled="!!props.unavailable || !isValid" :aria-label="translate('Save')" @click="confirm()">
+      <ion-fab-button data-testid="add-task-save-btn" :disabled="!isValid" :aria-label="translate('Save')" @click="confirm()">
         <ion-icon :icon="saveOutline" />
       </ion-fab-button>
     </ion-fab>
@@ -98,6 +120,9 @@ import {
   IonInput,
   IonItem,
   IonList,
+  IonLabel,
+  IonNote,
+  IonSpinner,
   IonPopover,
   IonSelect,
   IonSelectOption,
@@ -106,14 +131,30 @@ import {
   IonToolbar,
   modalController,
 } from '@ionic/vue';
-import { closeOutline, saveOutline } from 'ionicons/icons';
-import { computed, reactive, ref, watch } from 'vue';
+import { checkmarkOutline, chevronDownOutline, closeOutline, saveOutline } from 'ionicons/icons';
+import { computed, reactive, ref, useId, watch } from 'vue';
 import { translate } from '@common';
 import { useSeedData } from '@common/db';
 import { requiredLabel } from '@/utils';
 import { getTaskPurposeIcon } from '@/utils/taskPurposeIcons';
+import { useTaskAssignees, type TaskAssignee } from '@/composables/useTaskAssignees';
 
 const seed = useSeedData();
+const { people, loading, failed, load, supportsAssignment } = useTaskAssignees();
+const assignee = ref<TaskAssignee | null>(null);
+const assigneeTrigger = useId();
+const purposeTrigger = useId();
+const assigneePopover = ref();
+const query = ref('');
+const matchingPeople = computed(() => {
+  const term = query.value.trim().toLowerCase();
+  return term ? people.value.filter(person => [person.name, person.login].some(value => value.toLowerCase().includes(term))) : people.value;
+});
+
+function chooseAssignee(person: TaskAssignee | null) {
+  assignee.value = person;
+  assigneePopover.value?.$el.dismiss();
+}
 
 const props = defineProps<{
   unavailable?: string;
@@ -133,7 +174,7 @@ const OPERATOR_HOLD_PURPOSE_IDS = new Set(['ORD_HOLD_MANUAL', 'ORD_HOLD_CUST_REQ
 const form = reactive({
   workEffortName: '',
   workEffortTypeId: WORK_EFFORT_TYPE_ID,
-  workEffortPurposeTypeId: props.defaultWorkEffortPurposeTypeId || '',
+  workEffortPurposeTypeId: props.defaultWorkEffortPurposeTypeId || 'ORD_HOLD_MANUAL',
   description: '',
 });
 
@@ -163,6 +204,7 @@ const generatedTaskName = computed(() => {
 });
 
 const isValid = computed(() => {
+  if (props.unavailable || (assignee.value && !supportsAssignment.value)) return false;
   const detailsValid = !!(form.workEffortName.trim() && form.workEffortTypeId && form.workEffortPurposeTypeId && form.description.trim());
   if (props.shipGroups && props.shipGroups.length) {
     return detailsValid && selectedShipGroupSeqIds.value.length > 0;
@@ -184,14 +226,35 @@ function handleTaskNameInput(value: string | null | undefined) {
 }
 
 function confirm() {
+  if (!isValid.value) return;
   const payload: Record<string, any> = { ...form };
+  if (assignee.value) payload.assigneePartyId = assignee.value.partyId;
   if (props.shipGroups) payload.shipGroupSeqIds = [...selectedShipGroupSeqIds.value];
   modalController.dismiss(payload, 'confirm');
 }
 </script>
 
 <style scoped>
-.task-purpose-placeholder {
-  color: var(--ion-color-medium);
+.task-form {
+  display: grid;
+  gap: var(--spacer-base);
+  padding-bottom: 5rem;
+}
+
+.picker-field {
+  position: relative;
+}
+
+.picker-field > button {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  background: transparent;
+  cursor: pointer;
+  border-radius: var(--ion-border-radius, 4px);
+}
+
+.picker-field > button:focus-visible {
+  outline: 2px solid var(--ion-color-primary);
 }
 </style>

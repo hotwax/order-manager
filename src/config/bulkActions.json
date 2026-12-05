@@ -85,7 +85,8 @@
       { "name": "workEffortTypeId", "type": "string", "required": true },
       { "name": "workEffortPurposeTypeId", "type": "string", "required": true },
       { "name": "workEffortName", "type": "string", "required": true },
-      { "name": "description", "type": "string", "required": true }
+      { "name": "description", "type": "string", "required": true },
+      { "name": "assigneePartyId", "type": "string", "required": false }
     ]
   }
 }

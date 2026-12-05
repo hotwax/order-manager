@@ -616,7 +616,7 @@ export const useOrderDetailStore = defineStore("orderDetail", {
         throw error;
       }
     },
-    async bulkCreateOrderTasks(orderIds: string[], taskData: { workEffortTypeId: string; workEffortPurposeTypeId: string; workEffortName: string; description: string }) {
+    async bulkCreateOrderTasks(orderIds: string[], taskData: { workEffortTypeId: string; workEffortPurposeTypeId: string; workEffortName: string; description: string; assigneePartyId?: string }) {
       const shipGroupsByOrder = await Promise.all(
         orderIds.map(async (orderId) => {
           const resp = await api({ url: `oms/orders/${orderId}/shipGroups`, method: 'GET' });

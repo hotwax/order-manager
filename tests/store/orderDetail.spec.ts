@@ -288,6 +288,7 @@ describe('order detail store', () => {
       workEffortTypeId: 'RESOLVE_ONHOLD_ORDER',
       workEffortPurposeTypeId: 'ORD_HOLD_MANUAL',
       workEffortName: 'Manual review',
+      assigneePartyId: 'OPERATOR',
       description: 'Review before fulfillment'
     });
 
@@ -301,6 +302,7 @@ describe('order detail store', () => {
           workEffortTypeId: 'RESOLVE_ONHOLD_ORDER',
           workEffortPurposeTypeId: 'ORD_HOLD_MANUAL',
           workEffortName: 'Manual review',
+          assigneePartyId: 'OPERATOR',
           description: 'Review before fulfillment',
           statusId: 'TASK_CREATED'
         },
@@ -310,6 +312,7 @@ describe('order detail store', () => {
           workEffortTypeId: 'RESOLVE_ONHOLD_ORDER',
           workEffortPurposeTypeId: 'ORD_HOLD_MANUAL',
           workEffortName: 'Manual review',
+          assigneePartyId: 'OPERATOR',
           description: 'Review before fulfillment',
           statusId: 'TASK_CREATED'
         },
@@ -319,6 +322,7 @@ describe('order detail store', () => {
           workEffortTypeId: 'RESOLVE_ONHOLD_ORDER',
           workEffortPurposeTypeId: 'ORD_HOLD_MANUAL',
           workEffortName: 'Manual review',
+          assigneePartyId: 'OPERATOR',
           description: 'Review before fulfillment',
           statusId: 'TASK_CREATED'
         }

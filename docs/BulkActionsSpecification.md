@@ -16,7 +16,7 @@ The app checks the connected instance when an operator opens an action. Both the
 
 On a configured instance, confirming uploads a UTF-8 CSV with one row per eligible item or ship group. The app posts `configId` and `contentFile` to `admin/uploadDataManagerFile` and acknowledges the request when the OMS returns a log ID.
 
-Operators select orders. Before uploading, the app reads current OMS order details and deduplicates the affected rows. Parking sends each group with approved items. Shipping methods, dates and tasks send one row per ship group. Facility release and cancellation send one row per eligible order item. Facility allocation expects approved items in virtual facilities. Operators can set any combination of Ship after, Ship by, Estimated ship date and Estimated delivery date. Blank date fields preserve each group's existing values. The task picker uses the current app’s operator hold purposes.
+Operators select orders. Before uploading, the app reads current OMS order details and deduplicates the affected rows. Parking sends each group with approved items. Shipping methods, dates and tasks send one row per ship group. Facility release and cancellation send one row per eligible order item. Facility allocation expects approved items in virtual facilities. Operators can set any combination of Ship after, Ship by, Estimated ship date and Estimated delivery date. Blank date fields preserve each group's existing values. Add task uses the manual hold purpose internally. Operators can leave the task unassigned or choose an OMS user by name or login. The app checks that the connected task service accepts the assignee before enabling Save for an assigned task.
 
 ## Activity
 
