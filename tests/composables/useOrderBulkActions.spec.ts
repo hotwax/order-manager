@@ -1,3 +1,4 @@
+import { readBlob } from '../utils/readBlob';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { modalController, toastController } from '@ionic/vue';
 import { fetchBulkActionConfigIds, fetchBulkActionTargets, submitBulkActionMdmFile } from '@/composables/useBulkRequests';
@@ -61,8 +62,10 @@ describe('bulk actions on order selections', () => {
     await actions.value.find((action) => action.id === 'shipDates')!.run();
     expect(fetchBulkActionTargets).toHaveBeenCalledWith('shipDates', ['A', 'B'], expect.any(Function));
     expect(submitBulkActionMdmFile).toHaveBeenCalledOnce();
-    expect(submitBulkActionMdmFile).toHaveBeenCalledWith(
-      'shipDates', '"orderId","shipGroupSeqId","shipAfterDate","shipByDate","estimatedShipDate","estimatedDeliveryDate"\r\n"A","01","","2026-12-10 00:00:00","",""\r\n"A","02","","2026-12-10 00:00:00","",""'
+    const [action, csv] = vi.mocked(submitBulkActionMdmFile).mock.calls[0];
+    expect(action).toBe('shipDates');
+    expect(await readBlob(csv)).toBe(
+      '"orderId","shipGroupSeqId","shipAfterDate","shipByDate","estimatedShipDate","estimatedDeliveryDate"\r\n"A","01","","2026-12-10 00:00:00","",""\r\n"A","02","","2026-12-10 00:00:00","",""'
     );
     expect(submitted).toHaveBeenCalledOnce();
   });

@@ -109,13 +109,15 @@
       </ion-infinite-scroll>
     </ion-content>
 
-    <BulkSelectionFooter
+    <OrderSelectionFooter
       v-if="selectMode"
-      :count="selectedOrderIds.length"
+      :selected-order-ids="selectedOrderIds"
+      @submitted="exitSelectMode"
       :disabled="loading || Boolean(error)"
       :build-csv="buildOrdersCsv"
       :filename="countKey ? `selected-${countKey}-orders.csv` : 'selected-orders.csv'"
       :actions="bulkActions"
+      :existing="{ cancelItems: confirmCancelOrders, createTasks: openAddTaskModal, shipMethod: openEditShippingMethodModal }"
     />
   </ion-page>
 </template>
@@ -161,8 +163,7 @@ const seed = useSeedData();
 import DateFilterSelect from '@/components/common/DateFilterSelect.vue';
 import SearchFilterCard from '@/components/common/SearchFilterCard.vue';
 import UniformFilterLayout from '@/components/common/UniformFilterLayout.vue';
-import { useOrderBulkActions } from '@/composables/useOrderBulkActions';
-import BulkSelectionFooter from '@/components/common/BulkSelectionFooter.vue';
+import OrderSelectionFooter from '@/components/orders/OrderSelectionFooter.vue';
 import { buildSelectedOrdersCsv } from '@/utils/findExport';
 import OrderRow from '@/components/orders/OrderRow.vue';
 import OrderSortPopover from '@/components/orders/OrderSortPopover.vue';
@@ -253,20 +254,14 @@ function hasGlobalAction(action: QueueGlobalAction): boolean {
   return props.globalActions?.includes(action) ?? false;
 }
 
-const orderBulkActions = useOrderBulkActions(() => selectedOrderIds.value, exitSelectMode, {
-  existing: { cancelItems: confirmCancelOrders, createTasks: openAddTaskModal, shipMethod: openEditShippingMethodModal }
-});
-const bulkActions = computed(() => [
-  ...(hasGlobalAction('brokerSelected')
-    ? [{
-        id: 'broker',
-        label: translate('Broker selected'),
-        disabled: !canUpdateOrders.value,
-        run: openBrokerSelectedModal
-      }]
-    : []),
-  ...orderBulkActions.value
-]);
+const bulkActions = computed(() => hasGlobalAction('brokerSelected')
+  ? [{
+      id: 'broker',
+      label: translate('Broker selected'),
+      disabled: !canUpdateOrders.value,
+      run: openBrokerSelectedModal
+    }]
+  : []);
 
 function buildOrdersCsv() {
   return buildSelectedOrdersCsv(searchResults.value, selectedOrderIds.value);

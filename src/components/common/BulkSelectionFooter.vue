@@ -32,6 +32,16 @@
   </ion-footer>
 </template>
 
+<script lang="ts">
+export type SelectionAction = {
+  id: string;
+  label: string;
+  destructive?: boolean;
+  disabled?: boolean;
+  run: () => void | Promise<void>;
+};
+</script>
+
 <script setup lang="ts">
 import { commonUtil, logger, translate } from '@common';
 import { actionSheetController, IonButton, IonButtons, IonFooter, IonToolbar } from '@ionic/vue';
@@ -43,13 +53,7 @@ const props = defineProps<{
   disabled?: boolean;
   buildCsv: () => string;
   filename: string;
-  actions?: Array<{
-    id: string;
-    label: string;
-    destructive?: boolean;
-    disabled?: boolean;
-    run: () => void | Promise<void>;
-  }>;
+  actions?: SelectionAction[];
 }>();
 
 const sheetOpen = ref(false);

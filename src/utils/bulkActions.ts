@@ -1,5 +1,5 @@
 import { DateTime } from 'luxon';
-import Papa from 'papaparse';
+import { commonUtil } from '@common';
 import { OrderActionValidator } from '@/utils/OrderActionValidator';
 import bulkActions from '@/config/bulkActions.json';
 
@@ -89,7 +89,7 @@ export function bulkActionTargets(action: BulkActionKey, order: BulkOrderDetail)
   return [...targets.values()];
 }
 
-export function buildBulkActionCsv(columns: readonly CsvColumn[], targets: readonly BulkActionValues[], values: BulkActionValues): string {
+export function buildBulkActionCsv(columns: readonly CsvColumn[], targets: readonly BulkActionValues[], values: BulkActionValues): Blob {
   if (!targets.length) throw new Error('No eligible rows');
   const data = targets.map(target => columns.map((column) => {
     const value = column.name in target ? target[column.name] : values[column.name];
@@ -113,7 +113,7 @@ export function buildBulkActionCsv(columns: readonly CsvColumn[], targets: reado
     return value.replaceAll('\\', '\\\\');
   }));
   // Quote every cell so the OMS preserves surrounding whitespace and leading comment markers.
-  return Papa.unparse({ fields: columns.map(({ name }) => name), data }, { quotes: true, newline: '\r\n' });
+  return commonUtil.jsonToCsv({ fields: columns.map(({ name }) => name), data }, { parse: { quotes: true, newline: '\r\n' } });
 }
 
 export type BulkActionRunState = 'pending' | 'processing' | 'completed' | 'completedWithIssues' | 'failed' | 'cancelled' | 'unknown';

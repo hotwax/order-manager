@@ -1,3 +1,4 @@
+import { readBlob } from '../utils/readBlob';
 import { readFileSync } from 'fs';
 import { resolve } from 'path';
 import { mount } from '@vue/test-utils';
@@ -48,7 +49,7 @@ it('sends the selected party on each task row and allows clearing the assignment
     expect(task).toMatchObject({ workEffortName: 'Review', workEffortPurposeTypeId: 'ORD_HOLD_MANUAL', assigneePartyId: person.partyId });
     const groups = ['01', '02'].map(shipGroupSeqId => ({ orderId: 'ORDER_1', shipGroupSeqId }));
     const csv = buildBulkActionCsv(bulkActions.createTasks.columns, groups, task);
-    expect(Papa.parse(csv, { header: true }).data).toMatchObject([
+    expect(Papa.parse(await readBlob(csv), { header: true }).data).toMatchObject([
       { shipGroupSeqId: '01', assigneePartyId: 'OP_1' },
       { shipGroupSeqId: '02', assigneePartyId: 'OP_1' }
     ]);

@@ -1,3 +1,4 @@
+import { readBlob } from '../utils/readBlob';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from '@common';
 import bulkActions from '@/config/bulkActions.json';
@@ -34,13 +35,8 @@ describe('bulk action MDM producer', () => {
     expect(request.data.get('configId')).toBe('UPDATE_ORDER_PARKING');
     const file = request.data.get('contentFile') as File;
     expect(file.name).toMatch(/\.csv$/);
-    expect(file.type).toBe('text/csv;charset=utf-8');
-    const content = await new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(reader.result);
-      reader.onerror = reject;
-      reader.readAsText(file);
-    });
+    expect(file.type).toBe('application/csv;charset=utf-8');
+    const content = await readBlob(file);
     expect(content).toBe('"orderId","shipGroupSeqId","facilityId"\r\n"001","01","PARKING"\r\n"002","02","PARKING"');
   });
 });
@@ -57,33 +53,33 @@ describe('bulk action CSV schema', () => {
     }
   });
 
-  it('uses schema order, ignores extra dialog fields and keeps the selected order id', () => {
+  it('uses schema order, ignores extra dialog fields and keeps the selected order id', async () => {
     const [order] = bulkActions.shipDates.columns;
     const date = bulkActions.shipDates.columns.find(column => column.name === 'shipByDate')!;
-    expect(buildBulkActionCsv([date, order], [{ orderId: '00001' }], {
+    expect(await readBlob(buildBulkActionCsv([date, order], [{ orderId: '00001' }], {
       shipByDate: '2026-12-10', orderId: 'different', unrelated: 'ignore me'
-    })).toBe('"shipByDate","orderId"\r\n"2026-12-10 00:00:00","00001"');
+    }))).toBe('"shipByDate","orderId"\r\n"2026-12-10 00:00:00","00001"');
   });
 
-  it('serializes all four ship-group dates for the OMS service', () => {
+  it('serializes all four ship-group dates for the OMS service', async () => {
     const csv = buildBulkActionCsv(bulkActions.shipDates.columns, [{ orderId: 'A', shipGroupSeqId: '01' }], {
       shipAfterDate: '2026-12-10', shipByDate: '2026-12-12', estimatedShipDate: '2026-12-11', estimatedDeliveryDate: '2026-12-14'
     });
-    expect(csv.split('\r\n')).toEqual([
+    expect((await readBlob(csv)).split('\r\n')).toEqual([
       '"orderId","shipGroupSeqId","shipAfterDate","shipByDate","estimatedShipDate","estimatedDeliveryDate"',
       '"A","01","2026-12-10 00:00:00","2026-12-12 00:00:00","2026-12-11 00:00:00","2026-12-14 00:00:00"'
     ]);
   });
 
-  it('preserves commas, quotes, backslashes, whitespace, newlines and leading comment markers for the OMS reader', () => {
-    expect(buildBulkActionCsv(bulkActions.cancelItems.columns, [{ orderId: '#001', orderItemSeqId: '02', expectedItemStatusId: 'ITEM_APPROVED' }], {
+  it('preserves commas, quotes, backslashes, whitespace, newlines and leading comment markers for the OMS reader', async () => {
+    expect(await readBlob(buildBulkActionCsv(bulkActions.cancelItems.columns, [{ orderId: '#001', orderItemSeqId: '02', expectedItemStatusId: 'ITEM_APPROVED' }], {
       reason: 'NO_VARIANCE_LOG', comment: '  Café, "A"\\north\nline 2  '
-    })).toBe('"orderId","orderItemSeqId","expectedItemStatusId","reason","comment"\r\n"#001","02","ITEM_APPROVED","NO_VARIANCE_LOG","  Café, ""A""\\\\north\nline 2  "');
+    }))).toBe('"orderId","orderItemSeqId","expectedItemStatusId","reason","comment"\r\n"#001","02","ITEM_APPROVED","NO_VARIANCE_LOG","  Café, ""A""\\\\north\nline 2  "');
   });
 
-  it('leaves optional cells empty and rejects missing or invalid required values before upload', () => {
+  it('leaves optional cells empty and rejects missing or invalid required values before upload', async () => {
     const item = { orderId: '1', orderItemSeqId: '01', expectedItemStatusId: 'ITEM_APPROVED' };
-    expect(buildBulkActionCsv(bulkActions.cancelItems.columns, [item], { reason: 'TEST' })).toContain('"TEST",""');
+    expect(await readBlob(buildBulkActionCsv(bulkActions.cancelItems.columns, [item], { reason: 'TEST' }))).toContain('"TEST",""');
     expect(() => buildBulkActionCsv(bulkActions.park.columns, [], {})).toThrow('No eligible rows');
     expect(() => buildBulkActionCsv(bulkActions.park.columns, [{ orderId: '1', shipGroupSeqId: '01' }], {})).toThrow('facilityId');
     expect(() => buildBulkActionCsv(bulkActions.park.columns, [{ orderId: ' ', shipGroupSeqId: '01' }], { facilityId: 'WH' })).toThrow('orderId');

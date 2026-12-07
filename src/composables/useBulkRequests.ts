@@ -44,14 +44,13 @@ export async function fetchBulkActionTargets(action: BulkActionKey, orderIds: st
  * the FormData, and naming the type without a boundary produces a request the backend cannot
  * parse.
  */
-export async function submitBulkActionMdmFile(action: BulkActionKey, csv: string) {
+export async function submitBulkActionMdmFile(action: BulkActionKey, csv: Blob) {
   const { configId } = bulkActions[action];
-  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
   const fileName = `${action}_${configId}_${DateTime.now().toFormat('yyyyMMddHHmmss')}.csv`;
 
   const formData = new FormData();
   formData.append('configId', configId);
-  formData.append('contentFile', blob, fileName);
+  formData.append('contentFile', csv, fileName);
 
   const response = await api({
     url: 'admin/uploadDataManagerFile',

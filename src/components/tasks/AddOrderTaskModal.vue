@@ -81,6 +81,9 @@
                 <ion-label>{{ translate('Could not load assignees.') }}</ion-label>
                 <ion-button slot="end" fill="clear" @click="load">{{ translate('Retry') }}</ion-button>
               </ion-item>
+              <ion-item v-else-if="supportsAssignment === false" role="status">
+                {{ translate('This OMS needs an update to save an assignee. Choose Unassigned to continue.') }}
+              </ion-item>
               <ion-item v-else-if="!matchingPeople.length" role="status">{{ translate('No matching users') }}</ion-item>
               <ion-item v-for="person in matchingPeople" :key="person.partyId" button :detail="false"
                 :data-testid="`add-task-assignee-option-${person.partyId}`" @click="chooseAssignee(person)">
@@ -91,9 +94,6 @@
           </ion-content>
         </ion-popover>
       </div>
-      <ion-note v-if="assignee && !supportsAssignment" color="warning" role="status">
-        {{ translate('This OMS needs an update to save an assignee. Choose Unassigned to continue.') }}
-      </ion-note>
 
       <ion-textarea v-model="form.description" fill="outline" label-placement="stacked"
         :label="requiredLabel('Description')" :placeholder="translate('Enter description')" :rows="4" required
@@ -121,7 +121,6 @@ import {
   IonItem,
   IonList,
   IonLabel,
-  IonNote,
   IonSpinner,
   IonPopover,
   IonSelect,

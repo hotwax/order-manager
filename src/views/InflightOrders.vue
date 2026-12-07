@@ -76,9 +76,10 @@
       </ion-infinite-scroll>
     </ion-content>
 
-    <BulkSelectionFooter
+    <OrderSelectionFooter
       v-if="selectMode"
-      :count="selectedIds.size"
+      :selected-order-ids="store.selection[bucket]"
+      @submitted="exitSelectMode"
       :disabled="isLoading || Boolean(loadError)"
       :build-csv="buildOrdersCsv"
       filename="selected-inflight-orders.csv"
@@ -116,8 +117,7 @@ import { WORKFLOW_ORDER_SORT_OPTIONS } from '@/types/customerService';
 import EmptyState from '@/components/common/EmptyState.vue';
 import ErrorState from '@/components/common/ErrorState.vue';
 import WorkflowOrderFilterCard from '@/components/orders/WorkflowOrderFilterCard.vue';
-import { useOrderBulkActions } from '@/composables/useOrderBulkActions';
-import BulkSelectionFooter from '@/components/common/BulkSelectionFooter.vue';
+import OrderSelectionFooter from '@/components/orders/OrderSelectionFooter.vue';
 import { buildSelectedWorkflowOrdersCsv } from '@/utils/findExport';
 import OrderRow from '@/components/orders/OrderRow.vue';
 import OrderSortPopover from '@/components/orders/OrderSortPopover.vue';
@@ -157,17 +157,12 @@ const facilityFilterOptions = computed(() => facilityOptions.value.map((facility
 
 const orders = computed(() => store.filteredOrders(bucket));
 const selectedIds = computed(() => new Set(store.selection[bucket]));
-const orderBulkActions = useOrderBulkActions(() => store.selection[bucket], exitSelectMode);
-const actions = computed(() => [
-  ...BULK_ACTIONS[bucket].map((action) => ({
-    id: action.id,
-    label: translate(action.label),
-    destructive: action.destructive,
-    fill: action.destructive ? undefined : 'solid' as const,
-    run: () => runAction(action)
-  })),
-  ...orderBulkActions.value
-]);
+const actions = computed(() => BULK_ACTIONS[bucket].map((action) => ({
+  id: action.id,
+  label: translate(action.label),
+  destructive: action.destructive,
+  run: () => runAction(action)
+})));
 const selectMode = ref(false);
 const currentPageOrderIds = computed(() => orders.value.map((order) => order.orderId));
 const allCurrentPageSelected = computed(() => {

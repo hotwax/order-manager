@@ -117,7 +117,8 @@ import {
 import { closeCircleOutline, downloadOutline } from 'ionicons/icons';
 import { DateTime } from 'luxon';
 import { computed, ref } from 'vue';
-import { logger, translate } from '@common';
+import { commonUtil, logger, translate } from '@common';
+import { saveAs } from 'file-saver';
 import EmptyState from '@/components/common/EmptyState.vue';
 import ErrorState from '@/components/common/ErrorState.vue';
 import SearchFilterCard from '@/components/common/SearchFilterCard.vue';
@@ -243,23 +244,15 @@ async function downloadErrorFile(run: BulkActionRun) {
       await showToast(translate('No error file is stored for this request.'));
       return;
     }
-    saveTextFile(content, `${run.configId}_errors_${run.logId}.${run.errorFileFormat}`, run.errorFileFormat);
+    const filename = `${run.configId}_errors_${run.logId}.${run.errorFileFormat}`;
+    if (run.errorFileFormat === 'csv') commonUtil.downloadCsv(content, filename);
+    else saveAs(new Blob([content], { type: 'application/json' }), filename);
   } catch (err) {
     logger.error('Failed to download bulk action error file', err);
     await showToast(translate('Failed to download the error file. Please try again.'));
   } finally {
     busyLogId.value = '';
   }
-}
-
-function saveTextFile(content: string, fileName: string, format: BulkActionRun['errorFileFormat']) {
-  const type = format === 'csv' ? 'text/csv;charset=utf-8' : 'application/json';
-  const url = URL.createObjectURL(new Blob([content], { type }));
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = fileName;
-  link.click();
-  URL.revokeObjectURL(url);
 }
 
 async function confirmCancelRun(run: BulkActionRun) {

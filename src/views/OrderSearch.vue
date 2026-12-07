@@ -156,13 +156,14 @@
       </ion-infinite-scroll>
     </ion-content>
 
-    <BulkSelectionFooter
+    <OrderSelectionFooter
       v-if="selectMode"
-      :count="selectedOrderIds.length"
+      :selected-order-ids="selectedOrderIds"
+      @submitted="exitSelectMode"
       :disabled="loading || Boolean(error)"
       :build-csv="buildOrdersCsv"
       filename="selected-orders.csv"
-      :actions="bulkActions"
+      :existing="{ cancelItems: confirmCancelOrders, createTasks: openAddTaskModal, shipMethod: openEditShippingMethodModal }"
     />
   </ion-page>
 </template>
@@ -213,8 +214,7 @@ import OrderRow from '@/components/orders/OrderRow.vue';
 import { toSearchOrderRowViewModel } from '@/utils/orderRows';
 import { buildSelectedOrdersCsv } from '@/utils/findExport';
 import { useFindSelection } from '@/composables/useFindSelection';
-import { useOrderBulkActions } from '@/composables/useOrderBulkActions';
-import BulkSelectionFooter from '@/components/common/BulkSelectionFooter.vue';
+import OrderSelectionFooter from '@/components/orders/OrderSelectionFooter.vue';
 import FindResultsHeader from '@/components/common/FindResultsHeader.vue';
 import { showToast } from '@/utils';
 
@@ -255,11 +255,6 @@ const statusFilterLabel = computed(() => {
 
   return translate('{count} statuses', { count: selectedStatusIds.value.length });
 });
-
-const bulkActions = useOrderBulkActions(() => selectedOrderIds.value, exitSelectMode, {
-  existing: { cancelItems: confirmCancelOrders, createTasks: openAddTaskModal, shipMethod: openEditShippingMethodModal }
-});
-
 
 onMounted(async () => {
   orderStore.searchFilters.productStoreId = selectedProductStoreId.value;

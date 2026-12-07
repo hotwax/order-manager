@@ -15,7 +15,7 @@ import FacilityModal from '@/components/fulfillment/FacilityModal.vue';
 import { buildBulkActionCsv, permittedBulkActions, type BulkActionKey, type BulkActionValues } from '@/utils/bulkActions';
 import { showToast } from '@/utils';
 
-type ExistingActions = Partial<Record<BulkActionKey, () => Promise<void>>>;
+export type ExistingActions = Partial<Record<BulkActionKey, () => Promise<void>>>;
 
 export function useOrderBulkActions(
   selectedIds: () => string[],
@@ -78,7 +78,7 @@ export function useOrderBulkActions(
         return;
       }
 
-      let csv: string;
+      let csv: Blob;
       try {
         csv = buildBulkActionCsv(bulkActions[action].columns, targets, values);
       } catch (error) {
