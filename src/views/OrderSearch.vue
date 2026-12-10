@@ -156,13 +156,14 @@
       </ion-infinite-scroll>
     </ion-content>
 
-    <BulkSelectionFooter
+    <OrderSelectionFooter
       v-if="selectMode"
-      :count="selectedOrderIds.length"
+      :selected-order-ids="selectedOrderIds"
+      @submitted="exitSelectMode"
       :disabled="loading || Boolean(error)"
       :build-csv="buildOrdersCsv"
       filename="selected-orders.csv"
-      :actions="bulkActions"
+      :existing="{ cancelItems: confirmCancelOrders, createTasks: openAddTaskModal, shipMethod: openEditShippingMethodModal }"
     />
   </ion-page>
 </template>
@@ -197,7 +198,6 @@ import { computed, onMounted, ref, watch } from 'vue';
 import { storeToRefs } from 'pinia';
 import { useOrderStore, DEFAULT_ORDER_SEARCH_SORT } from '@/store/order';
 import { useOrderDetailStore } from '@/store/orderDetail';
-import { useUserStore } from '@/store/user';
 import { useProductStore } from '@/store/productStore';
 import { useSeedData } from '@common/db';
 import router from '@/router';
@@ -214,16 +214,13 @@ import OrderRow from '@/components/orders/OrderRow.vue';
 import { toSearchOrderRowViewModel } from '@/utils/orderRows';
 import { buildSelectedOrdersCsv } from '@/utils/findExport';
 import { useFindSelection } from '@/composables/useFindSelection';
-import BulkSelectionFooter from '@/components/common/BulkSelectionFooter.vue';
+import OrderSelectionFooter from '@/components/orders/OrderSelectionFooter.vue';
 import FindResultsHeader from '@/components/common/FindResultsHeader.vue';
 import { showToast } from '@/utils';
-import { HIDE_SHOPIFY_UNSYNCED_ACTIONS } from '@/config/featureFlags';
-import Actions from "@/authorization/actions";
 
 const seed = useSeedData();
 const orderStore = useOrderStore();
 const orderDetailStore = useOrderDetailStore();
-const userStore = useUserStore();
 const productStore = useProductStore();
 const { searchQuery, searchFilters, searchSort, searchResults, searchTotal, loading, error, hasMore } = storeToRefs(orderStore);
 
@@ -258,22 +255,6 @@ const statusFilterLabel = computed(() => {
 
   return translate('{count} statuses', { count: selectedStatusIds.value.length });
 });
-const canCancelOrders = computed(() => userStore.hasPermission(Actions.APP_ORDER_CANCEL));
-const canUpdateOrders = computed(() => userStore.hasPermission(Actions.APP_ORDER_UPDATE));
-const canCreateOrderTasks = computed(() => userStore.hasPermission(Actions.APP_ORDER_TASK_CREATE));
-
-const bulkActions = computed(() => [
-  ...(!HIDE_SHOPIFY_UNSYNCED_ACTIONS && canCancelOrders.value
-    ? [{ id: 'cancelOrders', label: translate('Cancel open items'), destructive: true, run: confirmCancelOrders }]
-    : []),
-  ...(canUpdateOrders.value
-    ? [{ id: 'shipping', label: translate('Edit shipping method'), run: openEditShippingMethodModal }]
-    : []),
-  ...(canCreateOrderTasks.value
-    ? [{ id: 'task', label: translate('Add task'), run: openAddTaskModal }]
-    : [])
-]);
-
 
 onMounted(async () => {
   orderStore.searchFilters.productStoreId = selectedProductStoreId.value;

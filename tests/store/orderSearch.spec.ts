@@ -62,11 +62,13 @@ describe('buildOrderLookupPayload facility filtering', () => {
   it('does not add a facility filter when none is given', () => {
     const filters = filtersOf({});
     expect(filters.some((filter) => filter.startsWith('facilityId'))).toBe(false);
+    expect(filters.some((filter) => filter.startsWith('orderItemStatusId:'))).toBe(false);
   });
 
   it('builds the Unfillable queue filter (single facility)', () => {
     const filters = filtersOf({ facilityIds: ['UNFILLABLE_PARKING'] });
     expect(filters).toContain('facilityId:UNFILLABLE_PARKING');
+    expect(filters).toContain('orderItemStatusId:(ITEM_CREATED OR ITEM_APPROVED)');
   });
 
   it('builds the Brokering queue filter (brokering OR rejected parking)', () => {
@@ -91,7 +93,11 @@ describe('buildOrderLookupPayload facility filtering', () => {
   it('maps the Find Order allocation state to the matching indexed facility', () => {
     expect(filtersOf({ allocationState: 'Allocated' })).toContain('facilityTypeId:(RETAIL_STORE OR WAREHOUSE)');
     expect(filtersOf({ allocationState: 'AwaitingBrokering' })).toContain('facilityId:(_NA_ OR REJECTED_ITM_PARKING OR REJECTED_PARKING)');
-    expect(filtersOf({ allocationState: 'Unfillable' })).toContain('facilityId:UNFILLABLE_PARKING');
+    expect(filtersOf({ allocationState: 'Unfillable' })).toEqual(expect.arrayContaining([
+      'facilityId:UNFILLABLE_PARKING',
+      'orderItemStatusId:(ITEM_CREATED OR ITEM_APPROVED)',
+      'orderStatusId:(ORDER_CREATED OR ORDER_APPROVED OR ORDER_HOLD)'
+    ]));
     expect(filtersOf({ allocationState: 'Archived' })).toContain('facilityId:GENERAL_OPS_PARKING');
   });
 
@@ -521,6 +527,7 @@ describe('unfillable order-date trend', () => {
       'docType:ORDER',
       'orderTypeId:SALES_ORDER',
       'facilityId:UNFILLABLE_PARKING',
+      'orderItemStatusId:(ITEM_CREATED OR ITEM_APPROVED)',
       'orderStatusId:(ORDER_CREATED OR ORDER_APPROVED OR ORDER_HOLD)',
       'productStoreId:STORE_1'
     ]);
@@ -619,7 +626,7 @@ describe('virtual location count payload', () => {
     expect(filters).toContain('orderTypeId: SALES_ORDER');
     expect(filters).toContain('orderStatusId:(ORDER_CREATED OR ORDER_APPROVED)');
     expect(filters).toContain('productStoreId:STORE');
-    expect(filters).toContain('facilityId:(_NA_ OR REJECTED_ITM_PARKING OR UNFILLABLE_PARKING)');
+    expect(filters).toContain('(facilityId:(_NA_ OR REJECTED_ITM_PARKING) OR (facilityId:UNFILLABLE_PARKING AND orderItemStatusId:(ITEM_CREATED OR ITEM_APPROVED)))');
   });
 
   it('adds an order-item status filter when itemStatus is provided', () => {

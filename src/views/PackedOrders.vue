@@ -76,9 +76,10 @@
       </ion-infinite-scroll>
     </ion-content>
 
-    <BulkSelectionFooter
+    <OrderSelectionFooter
       v-if="selectMode"
-      :count="selectedIds.size"
+      :selected-order-ids="store.selection[bucket]"
+      @submitted="exitSelectMode"
       :disabled="isLoading || Boolean(loadError)"
       :build-csv="buildOrdersCsv"
       filename="selected-packed-orders.csv"
@@ -117,7 +118,7 @@ import { WORKFLOW_ORDER_SORT_OPTIONS } from '@/types/customerService';
 import EmptyState from '@/components/common/EmptyState.vue';
 import ErrorState from '@/components/common/ErrorState.vue';
 import WorkflowOrderFilterCard from '@/components/orders/WorkflowOrderFilterCard.vue';
-import BulkSelectionFooter from '@/components/common/BulkSelectionFooter.vue';
+import OrderSelectionFooter from '@/components/orders/OrderSelectionFooter.vue';
 import { buildSelectedWorkflowOrdersCsv } from '@/utils/findExport';
 import OrderRow from '@/components/orders/OrderRow.vue';
 import OrderSortPopover from '@/components/orders/OrderSortPopover.vue';
@@ -162,7 +163,6 @@ const actions = computed(() => BULK_ACTIONS[bucket].map((action) => ({
   id: action.id,
   label: translate(action.label),
   destructive: action.destructive,
-  fill: action.destructive ? undefined : 'solid' as const,
   run: () => runAction(action)
 })));
 const selectMode = ref(false);

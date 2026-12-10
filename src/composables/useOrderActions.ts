@@ -301,6 +301,7 @@ export function useOrderActions({ order, loadOrder, selectedItemIds, selectedShi
       orderId,
       shipGroupSeqId,
       workEffortName: task.workEffortName,
+      ...(task.assigneePartyId && { assigneePartyId: task.assigneePartyId }),
       workEffortTypeId: task.workEffortTypeId,
       workEffortPurposeTypeId: task.workEffortPurposeTypeId,
       description: task.description,

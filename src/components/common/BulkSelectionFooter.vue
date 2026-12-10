@@ -3,24 +3,24 @@
     <ion-toolbar>
       <div class="bulk-actions">
         <span class="bulk-selection-count" aria-live="polite">{{ translate('{count} selected', { count }) }}</span>
-        <ion-button
-          class="bulk-action-more"
-          fill="outline"
-          aria-haspopup="dialog"
-          :disabled="actionsDisabled"
-          @click="openBulkActions"
-        >
-          {{ translate('More actions') }}
-        </ion-button>
         <ion-buttons class="bulk-action-buttons">
-          <ion-button fill="outline" :disabled="actionsDisabled" @click="exportSelected">
+          <ion-button
+            class="bulk-action-more"
+            fill="clear"
+            aria-haspopup="dialog"
+            :disabled="actionsDisabled"
+            @click="openBulkActions"
+          >
+            {{ translate('More actions') }}
+          </ion-button>
+          <ion-button fill="clear" :disabled="actionsDisabled" @click="exportSelected">
             {{ translate('Export selected CSV') }}
           </ion-button>
           <ion-button
             v-for="action in actions"
             :key="action.id"
-            :fill="action.fill || 'outline'"
-            :color="action.destructive ? 'danger' : 'primary'"
+            fill="clear"
+            :color="action.destructive ? 'danger' : undefined"
             :disabled="actionsDisabled || action.disabled"
             @click="action.run"
           >
@@ -31,6 +31,16 @@
     </ion-toolbar>
   </ion-footer>
 </template>
+
+<script lang="ts">
+export type SelectionAction = {
+  id: string;
+  label: string;
+  destructive?: boolean;
+  disabled?: boolean;
+  run: () => void | Promise<void>;
+};
+</script>
 
 <script setup lang="ts">
 import { commonUtil, logger, translate } from '@common';
@@ -43,14 +53,7 @@ const props = defineProps<{
   disabled?: boolean;
   buildCsv: () => string;
   filename: string;
-  actions?: Array<{
-    id: string;
-    label: string;
-    destructive?: boolean;
-    disabled?: boolean;
-    fill?: 'outline' | 'solid';
-    run: () => void | Promise<void>;
-  }>;
+  actions?: SelectionAction[];
 }>();
 
 const sheetOpen = ref(false);
@@ -119,7 +122,7 @@ async function openBulkActions() {
 }
 
 @container (max-width: 900px) {
-  .bulk-action-buttons {
+  .bulk-action-buttons > ion-button:not(.bulk-action-more) {
     display: none;
   }
 

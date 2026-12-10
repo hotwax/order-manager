@@ -211,6 +211,13 @@ const routes: RouteRecordRaw[] = [
     }
   },
   {
+    path: '/bulk-actions',
+    name: 'BulkActions',
+    component: () => import('@/views/BulkActions.vue'),
+    beforeEnter: authGuard,
+    meta: { permissionId: Actions.APP_ORDERS_VIEW }
+  },
+  {
     path: '/settings',
     name: 'Settings',
     component: Settings,
