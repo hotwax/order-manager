@@ -46,11 +46,11 @@
             </g>
           </svg>
 
-          <button
+          <ion-card
             v-for="node in graph.nodes"
             :key="node.id"
             :ref="observeNode"
-            type="button"
+            button
             class="routing-flow-node"
             :class="{ virtual: !isStockLocation(node.facilityId, seed.facilities(), seed.facilityTypes()), short: isNodeShort(node), selected: isSelected('node', node.id) }"
             :style="nodeStyle(node)"
@@ -80,7 +80,7 @@
                 {{ translate('({available})', { available: formatNumber(shortStock[id]) }) }}
               </ion-badge>
             </ion-item>
-          </button>
+          </ion-card>
         </div>
       </Transition>
     </div>
@@ -90,8 +90,8 @@
 <script setup lang="ts">
 import { DxpShopifyImg, translate } from "@common";
 import { useSeedData } from "@common/db";
-import { IonBadge, IonItem, IonLabel, IonNote, IonSpinner, IonThumbnail } from "@ionic/vue";
-import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
+import { IonBadge, IonCard, IonItem, IonLabel, IonNote, IonSpinner, IonThumbnail } from "@ionic/vue";
+import { type ComponentPublicInstance, computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import { useProductIdentity } from "@/composables/useProductIdentity";
 import type { EnrichedOrderItem } from "@/types/orderDetail";
 import { formatDateTime, formatNumber } from "@/utils/format";
@@ -135,8 +135,8 @@ const nodeObserver = typeof ResizeObserver === "undefined" ? undefined : new Res
   if(changed) {measuredHeights.value = next;}
 });
 
-function observeNode(element: unknown) {
-  if(element instanceof HTMLElement) {nodeObserver?.observe(element);}
+function observeNode(card: Element | ComponentPublicInstance | null) {
+  if(card && "$el" in card) {nodeObserver?.observe(card.$el);}
 }
 
 onBeforeUnmount(() => nodeObserver?.disconnect());
@@ -460,17 +460,11 @@ function edgeTitle(edge: FlowEdge) {
 
 .routing-flow-node {
   position: absolute;
-  display: flex;
-  flex-direction: column;
-  padding: 0;
+  margin: 0;
   border: 1px solid var(--ion-color-light-shade);
   border-radius: 10px;
   background: var(--ion-background-color, #fff);
   box-shadow: 0 6px 16px rgba(var(--ion-color-dark-rgb, 15, 23, 42), 0.1);
-  color: var(--ion-text-color);
-  text-align: start;
-  cursor: pointer;
-  font: inherit;
   overflow: hidden;
   box-sizing: border-box;
 }
@@ -486,7 +480,7 @@ function edgeTitle(edge: FlowEdge) {
   box-shadow: 0 0 0 2px rgba(var(--ion-color-warning-rgb), 0.5);
 }
 
-.routing-flow-node.selected, .routing-flow-node:focus-visible {
+.routing-flow-node.selected, .routing-flow-node:focus-within {
   border-color: var(--ion-color-primary);
   box-shadow: 0 0 0 3px rgba(var(--ion-color-primary-rgb), 0.3);
 }
